@@ -1,0 +1,47 @@
+output "foundry_account_id" {
+  value = try(azurerm_cognitive_account.foundry[0].id, null)
+}
+
+output "foundry_principal_id" {
+  value = try(azurerm_cognitive_account.foundry[0].identity[0].principal_id, null)
+}
+
+output "private_endpoint_ips" {
+  description = "Private IPs, for the hub firewall rules and NSGs."
+  value       = { for k, p in azurerm_private_endpoint.this : k => p.private_service_connection[0].private_ip_address }
+}
+
+output "project_principal_ids" {
+  description = "Project identities. Each goes in the APIM identity tfvars (Models.Invoke) and the scope tfvars allowlists."
+  value       = { for p, r in azurerm_cognitive_account_project.this : p => r.identity[0].principal_id }
+}
+
+output "project_workspace_ids" {
+  value = local.workspace_ids
+}
+
+output "foundry_account_name" {
+  value = try(azurerm_cognitive_account.foundry[0].name, null)
+}
+
+output "foundry_endpoint" {
+  description = "The account's endpoint. APIM's models API backend."
+  value       = try(azurerm_cognitive_account.foundry[0].endpoint, null)
+}
+
+output "resource_group_id" {
+  value = local.rg.id
+}
+
+output "project_ids" {
+  value = { for p, r in azurerm_cognitive_account_project.this : p => r.id }
+}
+
+output "data_store_ids" {
+  value = {
+    cosmos    = local.cosmos.id
+    storage   = local.storage.id
+    search    = local.search.id
+    key_vault = local.key_vault.id
+  }
+}
