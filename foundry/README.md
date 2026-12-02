@@ -1,4 +1,10 @@
-# foundry-platform-azurerm-azapi
+# foundry-platform v1.2.0
+
+> **v1.2.0** renames the module's resources from `this` and ad hoc names to the Azure resource
+> abbreviations their Azure names already use (`cosno`, `st`, `srch`, `kv`, `aif`, `proj`, ...).
+> `moved` blocks carry every renamed resource across, so upgrading from v1.0.0 or v1.1.0 plans
+> with **no changes**. Inputs and outputs are the same as v1.1.0. See
+> [Resource names](#resource-names) and [Version history](#version-history).
 
 A Terraform module that builds **one Microsoft Foundry resource** with the Standard agent setup on
 private networking, in the same way for every team.
@@ -22,7 +28,7 @@ azurerm 4.55.0 and 4.56.0 with azapi 2.5.0, and on azurerm 4.59.0 with the lates
 As azurerm gains support (connections from 4.81.0, capability hosts not yet), each azapi resource
 can move to azurerm once the pin allows it (Section 15).
 
-It's the same design as the other version, `E:\Desktop\Foundry\foundry-platform` (all azapi): the
+It's the same design as the earlier all-azapi version, archived at `E:\Desktop\Foundry\archive\foundry-platform-azapi-only`: the
 same inputs, outputs, build stages, roles and bring-your-own option. [Section 15](#15-how-the-two-versions-differ)
 compares them.
 
@@ -145,6 +151,16 @@ A calling root has four parts: backend and providers, lookups of the landing zon
 the module call, and outputs. `Azure-Landing-Zone-IT/Foundry/terraform-module/` is a working caller:
 copy it, set the azurerm version to your pin, and point `source` at this module.
 
+> **No landing zone yet?** [`examples/new-subscription/`](examples/new-subscription/README.md)
+> deploys into an empty subscription. It creates the VNet, the delegated agent subnet, the private
+> endpoint subnet, NSGs, the 7 private DNS zones and a Log Analytics workspace, then calls this
+> module. Use it for a sandbox or proof of concept.
+>
+> **In a landing zone?** [`examples/existing-landing-zone/`](examples/existing-landing-zone/README.md)
+> looks up the landing zone's VNet, subnets, Log Analytics and APIM, uses a remote backend, and
+> shows how to use an existing resource group, Key Vault or data stores. Its README also lists
+> which resources the design shares and which are dedicated to each Foundry resource or project.
+
 ```hcl
 # terraform.tf: backend and providers (the module has none of its own)
 terraform {
@@ -187,7 +203,7 @@ data "azurerm_log_analytics_workspace" "team" {
 }
 
 module "foundry" {
-  source = "../foundry-platform-azurerm-azapi"   # or the git source once moved (Section 13)
+  source = "../modules/foundry-platform/v1.1.0"     # or the git source once moved (Section 13)
 
   workload    = "ai"
   environment = "itdev"
@@ -275,6 +291,9 @@ public access and local or shared-key auth off, and Key Vault uses RBAC with pur
 | `projects[*].description` | string | `""` | Free text, e.g. the use case and its owner |
 | `projects[*].published_by_apim` | bool | `false` | `true` when APIM fronts this project's agents. Gives APIM Foundry Agent Consumer on it. Needs `apim_principal_id` |
 | `projects[*].apim_connection_models` | list(string) | `[]` | Deployments the project's agents may call through APIM. Non-empty creates the `apim-agent-models` connection. **Leave empty until that connection's properties are confirmed** (Section 14) |
+| `projects[*].application_insights` | string | `null` | **v1.1.0.** Key of an entry in `application_insights`. Creates the project's connection to that Application Insights, so its agent traces go there. A use case's Dev and Test projects normally share one |
+| `projects[*].role_assignments` | map(object) | `{}` | **v1.1.0.** Extra roles on this project only, keyed by a stable name. Fields: `principal_id` (object ID), `role` (`foundry_user` by default, `foundry_agent_consumer`, or a role definition GUID), `principal_type` (`ServicePrincipal` by default, `User` or `Group`), `description`. Use it for the use case's pipeline identity |
+| `application_insights` | map(object) | `{}` | **v1.1.0.** One Application Insights per use case, keyed by a short use case name. Fields: `name` (e.g. `appi-<usecase>-<env>-uks`), `retention_in_days` (90 by default). Workspace-based, in `log_analytics_workspace_id`. Created from stage 3 |
 | `apim_scope` | string | required | The APIM scope for this resource, e.g. `itdev-ai`. Used in the APIM connection's URL |
 | `gateway_environment` | string | required | `nonprod` or `prod`. Used for the audience `api://ai-gateway-<env>` |
 | `ai_hostname` | string | `null` | The Clarion-owned AI hostname on APIM. Needed only when a project sets `apim_connection_models` |
@@ -290,6 +309,29 @@ public access and local or shared-key auth off, and Key Vault uses RBAC with pur
 
 ## 7. The parts of the module, file by file
 
+### Resource names
+Each resource the module creates once is named after the Azure resource abbreviation its Azure
+name uses, so the Terraform address and the Azure name match. Resources that are a relationship
+(a connection, a role assignment, a wait) keep a descriptive name instead.
+
+| Terraform address | Azure name | Was (v1.0.0 and v1.1.0) |
+|---|---|---|
+| `azurerm_resource_group.rg` | `rg-<workload>-<env>-uksouth-001` | `.ai` |
+| `azurerm_cosmosdb_account.cosno` | `cosno-...` | `.this` |
+| `azurerm_storage_account.st` | `st...` | `.this` |
+| `azurerm_search_service.srch` | `srch-...` | `.this` |
+| `azurerm_key_vault.kv` | `kv-...` | `.this` |
+| `azurerm_private_endpoint.pep["cosno"/"st"/"srch"/"kv"/"aif"]` | `pep-<key>-...` | `.this` |
+| `azurerm_monitor_diagnostic_setting.diag[...]` | `diag-<key>-...` | `.this` |
+| `azurerm_cognitive_account.aif` | `aif-...` | `.foundry` |
+| `azurerm_cognitive_account_project.proj["<project>"]` | `proj-...` | `.this` |
+| `azurerm_cognitive_account_rai_policy.raip` | `raip-clarion-baseline` | `.guardrail` |
+| `azurerm_cognitive_deployment.model["<deployment>"]` | the deployment name | `.this` |
+| `azurerm_application_insights.appi["<use case>"]` | `appi-...` | `.this` |
+
+`moved.tf` holds a `moved` block for each rename. Keep them while anyone might still upgrade from
+v1.1.0 or earlier.
+
 | File | Resources | Provider resource types |
 |---|---|---|
 | `versions.tf` | none | azurerm `>= 4.55, < 4.60`, azapi `~> 2.5`, time |
@@ -300,6 +342,8 @@ public access and local or shared-key auth off, and Key Vault uses RBAC with pur
 | `connections.tf` | stages 2 and 3 | `azapi_resource` (connections, capability hosts) and `data.azapi_resource` (project internalId) |
 | `projects.tf` | stages 3 and 4 | `azurerm_cognitive_account_project` (native) |
 | `models.tf` | stage 4 | `azurerm_cognitive_account_rai_policy`, `azurerm_cognitive_deployment` (native) |
+| `moved.tf` (v1.2.0) | none | `moved` blocks from the v1.1.0 names to the v1.2.0 names |
+| `use_cases.tf` (v1.1.0) | stage 3 and later | `azurerm_application_insights`, `azurerm_role_assignment` (native), and `azapi_resource` for the Application Insights connection |
 
 ### `versions.tf`
 Provider requirements only. There's no `provider` or `backend` block, so the caller decides
@@ -326,19 +370,19 @@ setting are then skipped too.
 
 | Resource | Notes |
 |---|---|
-| `azurerm_resource_group.ai` | Holds the Foundry account, projects, private endpoints and every store the module creates |
-| `azurerm_cosmosdb_account.this` | Serverless, Session consistency, continuous backup. `prevent_destroy`, and `ignore_changes` on capabilities so Terraform never triggers the one-way serverless-to-provisioned change |
-| `azurerm_storage_account.this` | StorageV2, TLS 1.2, no shared keys, no public blobs, 7-day soft delete. `prevent_destroy` |
-| `azurerm_search_service.this` | Size from `search`, local auth off |
-| `azurerm_key_vault.this` | RBAC, 90-day soft delete, purge protection. `prevent_destroy`, because deleting it breaks the Foundry account |
+| `azurerm_resource_group.rg` | Holds the Foundry account, projects, private endpoints and every store the module creates |
+| `azurerm_cosmosdb_account.cosno` | Serverless, Session consistency, continuous backup. `prevent_destroy`, and `ignore_changes` on capabilities so Terraform never triggers the one-way serverless-to-provisioned change |
+| `azurerm_storage_account.st` | StorageV2, TLS 1.2, no shared keys, no public blobs, 7-day soft delete. `prevent_destroy` |
+| `azurerm_search_service.srch` | Size from `search`, local auth off |
+| `azurerm_key_vault.kv` | RBAC, 90-day soft delete, purge protection. `prevent_destroy`, because deleting it breaks the Foundry account |
 | `azurerm_role_assignment.deployer_*` | The pipeline identity's Cosmos DB Operator and Storage Blob Data Contributor |
-| `azurerm_private_endpoint.this` | `cosno`, `st`, `srch` and `kv` at stage 1, and `aif` (Foundry, on `foundry_private_endpoint_ip`) from stage 2. DNS zone groups are ignored after creation, so Azure Policy can add them |
-| `azurerm_monitor_diagnostic_setting.this` | All logs and metrics to `log_analytics_workspace_id`, for each store and, from stage 2, the Foundry account |
+| `azurerm_private_endpoint.pep` | `cosno`, `st`, `srch` and `kv` at stage 1, and `aif` (Foundry, on `foundry_private_endpoint_ip`) from stage 2. DNS zone groups are ignored after creation, so Azure Policy can add them |
+| `azurerm_monitor_diagnostic_setting.diag` | All logs and metrics to `log_analytics_workspace_id`, for each store and, from stage 2, the Foundry account |
 
 ### `foundry.tf`: stage 2
 | Resource | Notes |
 |---|---|
-| `azurerm_cognitive_account.foundry` | The Foundry account: `kind = "AIServices"`, S0, system-assigned identity, `project_management_enabled`, `local_auth_enabled = false`, public access off, `network_acls` deny, and `network_injection { scenario = "agent" }` into the agent subnet. `prevent_destroy` |
+| `azurerm_cognitive_account.aif` | The Foundry account: `kind = "AIServices"`, S0, system-assigned identity, `project_management_enabled`, `local_auth_enabled = false`, public access off, `network_acls` deny, and `network_injection { scenario = "agent" }` into the agent subnet. `prevent_destroy` |
 | `azurerm_role_assignment.foundry_kv_secrets_officer` + `time_sleep.foundry_kv_role` | The account's identity gets Key Vault Secrets Officer, then a 5-minute wait for it to apply |
 | `azurerm_role_assignment.apim_foundry_user` | Only when `apim_principal_id` is set |
 
@@ -364,7 +408,7 @@ connection's `authType` and the capability host's `capabilityHostKind`.
 ### `projects.tf`: stages 3 and 4
 For each entry in `projects`, in this order:
 
-1. `azurerm_cognitive_account_project.this`: the project, with a system-assigned identity. It
+1. `azurerm_cognitive_account_project.proj`: the project, with a system-assigned identity. It
    waits for the Key Vault connection (azapi).
 2. `time_sleep.project_identity`: 10 seconds for the new identity to replicate.
 3. `azurerm_role_assignment.project`: the project identity gets Foundry User on the account,
@@ -390,14 +434,28 @@ APIM:
 ### `models.tf`: stage 4
 | Resource | Notes |
 |---|---|
-| `azurerm_cognitive_account_rai_policy.guardrail` | Content filter policy on base `Microsoft.DefaultV2`, mode `Default`. Hate, sexual, violence and self-harm filters on prompts and completions at Medium, blocking. Jailbreak and indirect attack on prompts. Protected material (text and code) on completions. azurerm requires a severity on **every** filter, so the four that have none in Azure also get `Medium` (to confirm, Section 14). The values are proposed, for Security to confirm |
-| `azurerm_cognitive_deployment.this` | One per `model_deployments` entry. OpenAI format, pinned version, `NoAutoUpgrade`, the guardrail policy |
+| `azurerm_cognitive_account_rai_policy.raip` | Content filter policy on base `Microsoft.DefaultV2`, mode `Default`. Hate, sexual, violence and self-harm filters on prompts and completions at Medium, blocking. Jailbreak and indirect attack on prompts. Protected material (text and code) on completions. azurerm requires a severity on **every** filter, so the four that have none in Azure also get `Medium` (to confirm, Section 14). The values are proposed, for Security to confirm |
+| `azurerm_cognitive_deployment.model` | One per `model_deployments` entry. OpenAI format, pinned version, `NoAutoUpgrade`, the guardrail policy |
+
+### `use_cases.tf`: per use case (v1.1.0)
+| Resource | Notes |
+|---|---|
+| `azurerm_application_insights.appi` | One per `application_insights` entry. Workspace-based in the shared Log Analytics workspace, `application_type = "other"` |
+| `azapi_resource.app_insights_connection` | One per project with `application_insights` set: `appi-<key>`, category `AppInsights`. The connection string is sent with `sensitive_body`, so it never appears in a plan. Created after the capability host. **To confirm** on the first build |
+| `azurerm_role_assignment.project_extra` | One per `projects[*].role_assignments` entry, scoped to that project only |
 
 ### `outputs.tf`
 See Section 10.
 
+### `tests/upgrade.tftest.hcl` (v1.2.0)
+Two runs with the same mocks, sharing one state: build stage 4 with **v1.1.0** (from
+`../v1.1.0`), then plan **this version** on that state. It checks the account, resource group,
+stores, project, Application Insights and private endpoints keep their IDs, which they only do if
+the `moved` blocks work. Removing one makes it fail. It needs Terraform 1.11 or later to run
+(`state_key`), and the `v1.1.0` folder next to this one.
+
 ### `tests/existing.tftest.hcl`
-Six tests with mocked azurerm, azapi and time providers, so they need no Azure access. Run
+Nine tests with mocked azurerm, azapi and time providers, so they need no Azure access. Run
 `terraform test` in the module folder:
 - everything created by default
 - everything existing (nothing created, no private endpoints or diagnostics, roles on the existing stores)
@@ -408,6 +466,10 @@ Six tests with mocked azurerm, azapi and time providers, so they need no Azure a
   the azapi Key Vault connection on the azurerm account, the azapi capability host on the azurerm
   project using its Cosmos DB connection, the workspace ID read with azapi and used in the ABAC
   condition, a 12-filter guardrail and a pinned model
+- v1.1.0: an unknown `application_insights` key and an unknown role are rejected, and a stage 4
+  run checks the use case's Application Insights is in the shared workspace, the project is
+  connected to it, and its pipeline identity gets Foundry User (and a role given as a GUID) on
+  that project only
 
 ---
 ## 8. Building it: `build_stage`
@@ -440,18 +502,35 @@ Rules:
 All of these are tfvars changes, made through a PR and a pipeline run at `build_stage = 4`.
 
 ### 9.1 Onboard a use case (non-prod)
-Add its Dev and Test projects:
+Add its Dev and Test projects, its Application Insights, and its pipeline identity's role:
 ```hcl
+application_insights = {
+  repairs = { name = "appi-repairs-itdev-uks" }
+}
+
 projects = {
-  "proj-platformcheck-dev"  = { description = "Build verification only" }
-  "proj-repairs-triage-dev" = { description = "Repairs triage" }
-  "proj-repairs-triage-test" = { description = "Repairs triage" }
+  "proj-platformcheck-dev" = { description = "Build verification only" }
+
+  "proj-repairs-triage-dev" = {
+    description          = "Repairs triage"
+    application_insights = "repairs"
+    role_assignments     = { pipeline = { principal_id = "<pipeline identity object ID>" } }
+  }
+  "proj-repairs-triage-test" = {
+    description          = "Repairs triage"
+    application_insights = "repairs"
+    role_assignments     = { pipeline = { principal_id = "<pipeline identity object ID>" } }
+  }
 }
 ```
 Then:
 1. Take `project_principal_ids` from the outputs and add them to the APIM identity and scope
    tfvars (`Azure-Landing-Zone-IT/Foundry/ai-gateway/envs/<env>/`).
-2. Create the use case's pipeline service connection with Foundry User on its projects only.
+2. Give the app its Application Insights connection string, from the sensitive
+   `application_insights_connection_strings` output, if it sends its own traces.
+
+To create the pipeline service connection itself (outside Terraform), make it first and use its
+identity's object ID in `role_assignments`.
 
 Each project uses addresses in the agent subnet, so check capacity first.
 
@@ -630,6 +709,8 @@ stage 1.
 | `project_workspace_ids` | Map of project to workspace GUID | Finding the project's Cosmos DB containers and blob containers |
 | `resource_group_id` | Resource group ID | Budgets |
 | `data_store_ids` | IDs of `cosmos`, `storage`, `search`, `key_vault` | Alerts, extra roles |
+| `application_insights_ids` | **v1.1.0.** Map of use case to Application Insights ID | Alerts, Reader roles for people |
+| `application_insights_connection_strings` | **v1.1.0.** Map of use case to connection string. **Sensitive** | Apps that send their own traces |
 
 The root passes the ones it needs through its own `outputs.tf`.
 
@@ -672,7 +753,7 @@ the stores. Treat them as decisions made once, before stage 1.
 
 ## 13. Versioning and moving the module
 
-Today the module is a folder of its own at `E:\Desktop\Foundry\foundry-platform-azurerm-azapi`.
+Today the module is a folder of its own at `E:\Desktop\Foundry\modules\foundry-platform\v1.1.0`.
 No caller uses it yet: copy `Azure-Landing-Zone-IT/Foundry/terraform-module/`, set its azurerm
 version to your pin and point `source` at it. A local path works for local plans only: a pipeline checks
 out its own repo and won't find the module. Before other teams use it:
@@ -709,6 +790,7 @@ These are marked `confirm` in the code. Check each on the first build, at the st
 | The project's `internalId`, read with azapi, matches the prefix of the containers Agent Service creates | `connections.tf` | Stage 4 |
 | The `apim-agent-models` connection's category, `authType` and metadata. Create one in the portal, read it back and copy it. If it only offers a key, stop | `connections.tf` | Before setting `apim_connection_models` |
 | `severity_threshold = "Medium"` is accepted on the Jailbreak, Indirect Attack and Protected Material filters, which have no severity in Azure. Read the policy back with `az rest` | `models.tf` | Stage 4 |
+| The Application Insights connection's category (`AppInsights`), `authType` (`ApiKey`) and credential shape. Create one in the portal, read it back with `az rest` and compare | `use_cases.tf` | Stage 3 |
 | Serverless Cosmos DB zone redundancy in UK South, before any Prod use | `variables.tf` | Before Prod |
 | Guardrail filter values | `models.tf` | Security |
 | ABAC-limited Blob Data Owner on the storage account, instead of one role per container, gives agents the access they need | `projects.tf` | Stage 4 |
@@ -722,7 +804,7 @@ switch between them by changing `source` and its providers. But their resource
 addresses differ, so **pick one before stage 1**: switching after an apply needs `moved` and
 `import` work.
 
-| | `foundry-platform` (all azapi) | **`foundry-platform-azurerm-azapi` (this one)** |
+| | `archive\foundry-platform-azapi-only` (all azapi) | **`modules\foundry-platform` (this one)** |
 |---|---|---|
 | Providers | azurerm `>= 4.40, < 4.60`, azapi, time | azurerm `>= 4.55, < 4.60`, azapi, time |
 | Account, projects, guardrail, models | azapi | **azurerm** |
@@ -741,3 +823,13 @@ recreated:
   connections too.
 - **Capability hosts:** no azurerm resource yet. They stay in azapi until there is one.
 - **The project `internalId`:** stays an azapi read until `azurerm_cognitive_account_project` exposes it.
+
+---
+
+## Version history
+
+| Version | Date | Changes |
+|---|---|---|
+| **1.2.0** | 2026-12-02 | **Renamed** resources to the Azure abbreviations their names use (see Resource names), with `moved` blocks, so upgrading plans with no changes. **Added** an upgrade test from v1.1.0. Inputs, outputs and behaviour unchanged |
+| **1.1.0** | 2026-12-01 | **Added** Application Insights per use case (`application_insights`) and each project's connection to it (`projects[*].application_insights`). **Added** extra roles on a single project (`projects[*].role_assignments`). **Added** the outputs `application_insights_ids` and `application_insights_connection_strings`. **Fixed** projects with an empty `description` failing to create (azurerm rejects an empty string). Examples: `subscription_id` is optional, falling back to `ARM_SUBSCRIPTION_ID`. No changes for existing callers |
+| **1.0.0** | 2026-12-01 | First version: azurerm for the account, projects, guardrail and models; azapi for connections and capability hosts; bring-your-own resource group, Key Vault and stores; examples for a new subscription and an existing landing zone |

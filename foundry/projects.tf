@@ -14,7 +14,7 @@ locals {
   # Runtime roles per project identity, all before the capability host
   project_roles = merge([
     for p in keys(local.projects) : {
-      "${p}|foundry_user"        = { project = p, scope = azurerm_cognitive_account.foundry[0].id, role = "foundry_user" }
+      "${p}|foundry_user"        = { project = p, scope = azurerm_cognitive_account.aif[0].id, role = "foundry_user" }
       "${p}|cosmos_operator"     = { project = p, scope = local.cosmos.id, role = "cosmos_db_operator" }
       "${p}|storage_contributor" = { project = p, scope = local.storage.id, role = "storage_account_contributor" }
       "${p}|blob_contributor"    = { project = p, scope = local.storage.id, role = "storage_blob_data_contributor" }
@@ -35,14 +35,14 @@ locals {
   }
 }
 
-resource "azurerm_cognitive_account_project" "this" {
+resource "azurerm_cognitive_account_project" "proj" {
   for_each = local.projects
 
   name                 = each.key
-  cognitive_account_id = azurerm_cognitive_account.foundry[0].id
+  cognitive_account_id = azurerm_cognitive_account.aif[0].id
   location             = var.location
   display_name         = coalesce(each.value.display_name, each.key)
-  description          = each.value.description
+  description          = each.value.description == "" ? null : each.value.description # azurerm rejects an empty string
   tags                 = var.tags
 
   identity {
@@ -57,7 +57,7 @@ resource "time_sleep" "project_identity" {
   for_each = local.projects
 
   create_duration = "10s"
-  depends_on      = [azurerm_cognitive_account_project.this]
+  depends_on      = [azurerm_cognitive_account_project.proj]
 }
 
 resource "azurerm_role_assignment" "project" {
@@ -65,7 +65,7 @@ resource "azurerm_role_assignment" "project" {
 
   scope                            = each.value.scope
   role_definition_id               = local.role_def[each.value.role]
-  principal_id                     = azurerm_cognitive_account_project.this[each.value.project].identity[0].principal_id
+  principal_id                     = azurerm_cognitive_account_project.proj[each.value.project].identity[0].principal_id
   principal_type                   = "ServicePrincipal"
   skip_service_principal_aad_check = true
 
@@ -91,11 +91,11 @@ locals {
 resource "azurerm_cosmosdb_sql_role_assignment" "project_enterprise_memory" {
   for_each = local.post_cap_projects
 
-  name                = uuidv5("url", "${local.cosmos.id}|${azurerm_cognitive_account_project.this[each.key].identity[0].principal_id}|enterprise_memory")
+  name                = uuidv5("url", "${local.cosmos.id}|${azurerm_cognitive_account_project.proj[each.key].identity[0].principal_id}|enterprise_memory")
   resource_group_name = local.cosmos.resource_group
   account_name        = local.cosmos.name
   role_definition_id  = "${local.cosmos.id}/sqlRoleDefinitions/${local.cosmos_data_contributor}"
-  principal_id        = azurerm_cognitive_account_project.this[each.key].identity[0].principal_id
+  principal_id        = azurerm_cognitive_account_project.proj[each.key].identity[0].principal_id
   scope               = "${local.cosmos.id}/dbs/enterprise_memory"
 
   depends_on = [azapi_resource.project_capability_host]
@@ -107,7 +107,7 @@ resource "azurerm_role_assignment" "project_agent_containers" {
 
   scope                            = local.storage.id
   role_definition_id               = local.role_def.storage_blob_data_owner
-  principal_id                     = azurerm_cognitive_account_project.this[each.key].identity[0].principal_id
+  principal_id                     = azurerm_cognitive_account_project.proj[each.key].identity[0].principal_id
   principal_type                   = "ServicePrincipal"
   skip_service_principal_aad_check = true
   condition_version                = "2.0"
@@ -133,7 +133,7 @@ resource "azurerm_role_assignment" "project_agent_containers" {
 resource "azurerm_role_assignment" "apim_agent_consumer" {
   for_each = var.apim_principal_id == null ? {} : { for p, v in local.projects : p => v if v.published_by_apim }
 
-  scope                            = azurerm_cognitive_account_project.this[each.key].id
+  scope                            = azurerm_cognitive_account_project.proj[each.key].id
   role_definition_id               = local.role_def.foundry_agent_consumer
   principal_id                     = local.apim_principal_id
   principal_type                   = "ServicePrincipal"

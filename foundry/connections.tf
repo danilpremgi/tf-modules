@@ -23,7 +23,7 @@ resource "azapi_resource" "kv_connection" {
 
   type      = "Microsoft.CognitiveServices/accounts/connections@${local.connections_api}"
   name      = local.key_vault.name
-  parent_id = azurerm_cognitive_account.foundry[0].id
+  parent_id = azurerm_cognitive_account.aif[0].id
   retry     = local.foundry_retry
 
   # The Foundry docs use AccountManagedIdentity for the Key Vault connection; azapi's embedded
@@ -44,7 +44,7 @@ resource "azapi_resource" "kv_connection" {
     }
   }
 
-  depends_on = [time_sleep.foundry_kv_role, azurerm_private_endpoint.this]
+  depends_on = [time_sleep.foundry_kv_role, azurerm_private_endpoint.pep]
 }
 
 ## Stage 3: each project's store connections, one at a time, then its capability host
@@ -54,7 +54,7 @@ resource "azapi_resource" "connection_cosmos" {
 
   type      = "Microsoft.CognitiveServices/accounts/projects/connections@${local.connections_api}"
   name      = "cosmos-${var.workload}-${var.environment}"
-  parent_id = azurerm_cognitive_account_project.this[each.key].id
+  parent_id = azurerm_cognitive_account_project.proj[each.key].id
   retry     = local.foundry_retry
 
   body = {
@@ -74,7 +74,7 @@ resource "azapi_resource" "connection_storage" {
 
   type      = "Microsoft.CognitiveServices/accounts/projects/connections@${local.connections_api}"
   name      = "storage-${var.workload}-${var.environment}"
-  parent_id = azurerm_cognitive_account_project.this[each.key].id
+  parent_id = azurerm_cognitive_account_project.proj[each.key].id
   retry     = local.foundry_retry
 
   body = {
@@ -94,7 +94,7 @@ resource "azapi_resource" "connection_search" {
 
   type      = "Microsoft.CognitiveServices/accounts/projects/connections@${local.connections_api}"
   name      = "search-${var.workload}-${var.environment}"
-  parent_id = azurerm_cognitive_account_project.this[each.key].id
+  parent_id = azurerm_cognitive_account_project.proj[each.key].id
   retry     = local.foundry_retry
 
   body = {
@@ -115,7 +115,7 @@ resource "azapi_resource" "project_capability_host" {
 
   type      = "Microsoft.CognitiveServices/accounts/projects/capabilityHosts@${local.caphost_api}"
   name      = "caphost-${each.key}"
-  parent_id = azurerm_cognitive_account_project.this[each.key].id
+  parent_id = azurerm_cognitive_account_project.proj[each.key].id
   retry     = local.foundry_retry
 
   # capabilityHostKind isn't in azapi's embedded schema for the project capability host.
@@ -140,7 +140,7 @@ data "azapi_resource" "project" {
   for_each = local.projects
 
   type                   = "Microsoft.CognitiveServices/accounts/projects@${local.connections_api}"
-  resource_id            = azurerm_cognitive_account_project.this[each.key].id
+  resource_id            = azurerm_cognitive_account_project.proj[each.key].id
   response_export_values = ["properties.internalId"]
 }
 
@@ -155,7 +155,7 @@ resource "azapi_resource" "apim_connection" {
 
   type      = "Microsoft.CognitiveServices/accounts/projects/connections@${local.connections_api}"
   name      = "apim-agent-models"
-  parent_id = azurerm_cognitive_account_project.this[each.key].id
+  parent_id = azurerm_cognitive_account_project.proj[each.key].id
   retry     = local.foundry_retry
 
   body = {

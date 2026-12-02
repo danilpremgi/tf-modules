@@ -109,18 +109,18 @@ locals {
 
   # One shape for created and existing resources, so the rest of the module doesn't care which.
   rg = local.create.rg ? {
-    id   = azurerm_resource_group.ai[0].id
-    name = azurerm_resource_group.ai[0].name
+    id   = azurerm_resource_group.rg[0].id
+    name = azurerm_resource_group.rg[0].name
     } : {
     id   = data.azurerm_resource_group.existing[0].id
     name = data.azurerm_resource_group.existing[0].name
   }
 
   cosmos = local.create.cosmos ? {
-    id             = azurerm_cosmosdb_account.this[0].id
-    name           = azurerm_cosmosdb_account.this[0].name
-    resource_group = azurerm_cosmosdb_account.this[0].resource_group_name
-    endpoint       = azurerm_cosmosdb_account.this[0].endpoint
+    id             = azurerm_cosmosdb_account.cosno[0].id
+    name           = azurerm_cosmosdb_account.cosno[0].name
+    resource_group = azurerm_cosmosdb_account.cosno[0].resource_group_name
+    endpoint       = azurerm_cosmosdb_account.cosno[0].endpoint
     } : {
     id             = var.existing.cosmos_db_id
     name           = split("/", var.existing.cosmos_db_id)[8]
@@ -129,24 +129,24 @@ locals {
   }
 
   storage = local.create.storage ? {
-    id            = azurerm_storage_account.this[0].id
-    blob_endpoint = azurerm_storage_account.this[0].primary_blob_endpoint
+    id            = azurerm_storage_account.st[0].id
+    blob_endpoint = azurerm_storage_account.st[0].primary_blob_endpoint
     } : {
     id            = var.existing.storage_account_id
     blob_endpoint = data.azapi_resource.existing_storage[0].output.properties.primaryEndpoints.blob
   }
 
   search = local.create.search ? {
-    id   = azurerm_search_service.this[0].id
-    name = azurerm_search_service.this[0].name
+    id   = azurerm_search_service.srch[0].id
+    name = azurerm_search_service.srch[0].name
     } : {
     id   = var.existing.search_service_id
     name = split("/", var.existing.search_service_id)[8]
   }
 
   key_vault = local.create.key_vault ? {
-    id   = azurerm_key_vault.this[0].id
-    name = azurerm_key_vault.this[0].name
+    id   = azurerm_key_vault.kv[0].id
+    name = azurerm_key_vault.kv[0].name
     } : {
     id   = var.existing.key_vault_id
     name = split("/", var.existing.key_vault_id)[8]

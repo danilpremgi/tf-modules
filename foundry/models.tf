@@ -25,11 +25,11 @@ locals {
   )
 }
 
-resource "azurerm_cognitive_account_rai_policy" "guardrail" {
+resource "azurerm_cognitive_account_rai_policy" "raip" {
   count = local.stage_post_cap ? 1 : 0
 
   name                 = var.guardrail_policy_name
-  cognitive_account_id = azurerm_cognitive_account.foundry[0].id
+  cognitive_account_id = azurerm_cognitive_account.aif[0].id
   base_policy_name     = "Microsoft.DefaultV2"
   mode                 = "Default" # Synchronous filtering: blocked content never reaches the caller
   tags                 = var.tags
@@ -46,12 +46,12 @@ resource "azurerm_cognitive_account_rai_policy" "guardrail" {
   }
 }
 
-resource "azurerm_cognitive_deployment" "this" {
+resource "azurerm_cognitive_deployment" "model" {
   for_each = local.stage_post_cap ? var.model_deployments : {}
 
   name                   = each.key
-  cognitive_account_id   = azurerm_cognitive_account.foundry[0].id
-  rai_policy_name        = azurerm_cognitive_account_rai_policy.guardrail[0].name
+  cognitive_account_id   = azurerm_cognitive_account.aif[0].id
+  rai_policy_name        = azurerm_cognitive_account_rai_policy.raip[0].name
   version_upgrade_option = "NoAutoUpgrade"
 
   model {

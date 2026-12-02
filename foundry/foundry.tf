@@ -9,7 +9,7 @@
 # Account capability host: with network injection, Agent Service creates it, bound to the agent
 # subnet, so it is NOT created here.
 
-resource "azurerm_cognitive_account" "foundry" {
+resource "azurerm_cognitive_account" "aif" {
   count = local.stage_account ? 1 : 0
 
   name                = var.names.foundry_account
@@ -50,7 +50,7 @@ resource "azurerm_role_assignment" "foundry_kv_secrets_officer" {
 
   scope                            = local.key_vault.id
   role_definition_id               = local.role_def.key_vault_secrets_officer
-  principal_id                     = azurerm_cognitive_account.foundry[0].identity[0].principal_id
+  principal_id                     = azurerm_cognitive_account.aif[0].identity[0].principal_id
   principal_type                   = "ServicePrincipal"
   skip_service_principal_aad_check = true
 }
@@ -66,7 +66,7 @@ resource "time_sleep" "foundry_kv_role" {
 resource "azurerm_role_assignment" "apim_foundry_user" {
   count = local.stage_account && var.apim_principal_id != null ? 1 : 0
 
-  scope                            = azurerm_cognitive_account.foundry[0].id
+  scope                            = azurerm_cognitive_account.aif[0].id
   role_definition_id               = local.role_def.foundry_user
   principal_id                     = local.apim_principal_id
   principal_type                   = "ServicePrincipal"

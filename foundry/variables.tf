@@ -194,14 +194,73 @@ variable "projects" {
         connection. Empty = no connection. Only set once the connection's properties are
         confirmed (it must use Entra ID, never a key).
       published_by_apim: APIM's identity gets Foundry Agent Consumer on this project.
+      application_insights: (v1.1.0) key of an entry in var.application_insights. The project gets
+        a connection to that Application Insights, so its agent traces go there. A use case's Dev
+        and Test projects normally share one.
+      role_assignments: (v1.1.0) extra roles on this project only, e.g. the use case's pipeline
+        identity as Foundry User. role is "foundry_user", "foundry_agent_consumer" or a role
+        definition GUID. Key each one with a stable name.
   EOT
   type = map(object({
     display_name           = optional(string)
     description            = optional(string, "")
     apim_connection_models = optional(list(string), [])
     published_by_apim      = optional(bool, false)
+    application_insights   = optional(string)
+    role_assignments = optional(map(object({
+      principal_id   = string
+      role           = optional(string, "foundry_user")
+      principal_type = optional(string, "ServicePrincipal")
+      description    = optional(string)
+    })), {})
   }))
   default = {}
+
+  validation {
+    condition = alltrue([
+      for p in values(var.projects) : p.application_insights == null || contains(keys(var.application_insights), coalesce(p.application_insights, "-"))
+    ])
+    error_message = "Each project's application_insights must be a key of var.application_insights."
+  }
+
+  validation {
+    condition = alltrue(flatten([
+      for p in values(var.projects) : [
+        for r in values(p.role_assignments) :
+        contains(["foundry_user", "foundry_agent_consumer"], r.role) || can(regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$", r.role))
+      ]
+    ]))
+    error_message = "role must be \"foundry_user\", \"foundry_agent_consumer\" or a role definition GUID."
+  }
+
+  validation {
+    condition = alltrue(flatten([
+      for p in values(var.projects) : [
+        for r in values(p.role_assignments) : contains(["ServicePrincipal", "User", "Group"], r.principal_type)
+      ]
+    ]))
+    error_message = "principal_type must be ServicePrincipal, User or Group."
+  }
+}
+
+variable "application_insights" {
+  description = <<-EOT
+    (v1.1.0) Application Insights to create, one per use case, keyed by a short use case name.
+    Projects point at one with their application_insights field. Each is workspace-based, in
+    var.log_analytics_workspace_id, and created from build stage 3.
+      name: e.g. appi-<usecase>-<env>-uks
+      retention_in_days: 30 to 730
+  EOT
+  type = map(object({
+    name              = string
+    retention_in_days = optional(number, 90)
+  }))
+  default = {}
+
+  validation {
+    condition     = alltrue([for a in values(var.application_insights) : contains([30, 60, 90, 120, 180, 270, 365, 550, 730], a.retention_in_days)])
+    error_message = "retention_in_days must be one of 30, 60, 90, 120, 180, 270, 365, 550 or 730."
+  }
 }
 
 variable "ai_hostname" {

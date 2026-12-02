@@ -3,7 +3,7 @@
 # Databases and containers are NOT created here. Agent Service creates them with each project's
 # capability host.
 
-resource "azurerm_resource_group" "ai" {
+resource "azurerm_resource_group" "rg" {
   count = local.create.rg ? 1 : 0
 
   name     = var.names.resource_group
@@ -13,7 +13,7 @@ resource "azurerm_resource_group" "ai" {
 
 # Cosmos DB for NoSQL, serverless. Serverless to provisioned is one way
 # only, so capabilities must never change here.
-resource "azurerm_cosmosdb_account" "this" {
+resource "azurerm_cosmosdb_account" "cosno" {
   count = local.create.cosmos ? 1 : 0
 
   name                          = var.names.cosmos
@@ -50,7 +50,7 @@ resource "azurerm_cosmosdb_account" "this" {
   }
 }
 
-resource "azurerm_storage_account" "this" {
+resource "azurerm_storage_account" "st" {
   count = local.create.storage ? 1 : 0
 
   name                            = var.names.storage
@@ -80,7 +80,7 @@ resource "azurerm_storage_account" "this" {
   }
 }
 
-resource "azurerm_search_service" "this" {
+resource "azurerm_search_service" "srch" {
   count = local.create.search ? 1 : 0
 
   name                          = var.names.search
@@ -94,7 +94,7 @@ resource "azurerm_search_service" "this" {
   tags                          = var.tags
 }
 
-resource "azurerm_key_vault" "this" {
+resource "azurerm_key_vault" "kv" {
   count = local.create.key_vault ? 1 : 0
 
   name                          = var.names.key_vault
@@ -145,7 +145,7 @@ locals {
     } : k => v if v.create },
     local.stage_account ? {
       aif = {
-        resource_id = azurerm_cognitive_account.foundry[0].id
+        resource_id = azurerm_cognitive_account.aif[0].id
         subresource = "account"
         zones       = ["privatelink.cognitiveservices.azure.com", "privatelink.openai.azure.com", "privatelink.services.ai.azure.com"]
         ip          = var.foundry_private_endpoint_ip # Named in the landing zone NSGs and hub firewall rules
@@ -154,7 +154,7 @@ locals {
   )
 }
 
-resource "azurerm_private_endpoint" "this" {
+resource "azurerm_private_endpoint" "pep" {
   for_each = local.private_endpoints
 
   name                          = "pep-${each.key}-${var.workload}-${var.environment}-${local.location_short}-001"
@@ -206,11 +206,11 @@ locals {
       srch  = { create = local.create.search, id = local.search.id }
       kv    = { create = local.create.key_vault, id = local.key_vault.id }
     } : k => v.id if v.create },
-    local.stage_account ? { aif = azurerm_cognitive_account.foundry[0].id } : {}
+    local.stage_account ? { aif = azurerm_cognitive_account.aif[0].id } : {}
   )
 }
 
-resource "azurerm_monitor_diagnostic_setting" "this" {
+resource "azurerm_monitor_diagnostic_setting" "diag" {
   for_each = local.diagnostics
 
   name                       = "diag-${each.key}-${var.workload}-${var.environment}"
