@@ -45,8 +45,7 @@ resource "azurerm_cosmosdb_account" "cosno" {
   }
 
   lifecycle {
-    prevent_destroy = true
-    ignore_changes  = [capabilities] # Terraform must never trigger the one-way capacity change
+    ignore_changes = [capabilities] # Terraform must never trigger the one-way capacity change
   }
 }
 
@@ -75,9 +74,7 @@ resource "azurerm_storage_account" "st" {
     }
   }
 
-  lifecycle {
-    prevent_destroy = true
-  }
+  lifecycle {}
 }
 
 resource "azurerm_search_service" "srch" {
@@ -113,9 +110,7 @@ resource "azurerm_key_vault" "kv" {
     bypass         = "AzureServices"
   }
 
-  lifecycle {
-    prevent_destroy = true # Deleting the vault breaks the Foundry resource
-  }
+  lifecycle {}
 }
 
 # The Terraform service connection's roles. Microsoft needs these on the identity that provisions

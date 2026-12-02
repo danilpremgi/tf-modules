@@ -39,9 +39,7 @@ resource "azurerm_cognitive_account" "aif" {
     type = "SystemAssigned"
   }
 
-  lifecycle {
-    prevent_destroy = true # The plan must never replace the Foundry resource
-  }
+  lifecycle {}
 }
 
 # Microsoft's minimum role for the Key Vault connection. Can take up to 30 minutes to apply.
