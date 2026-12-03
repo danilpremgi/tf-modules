@@ -1,10 +1,10 @@
-# foundry-platform v1.2.0
+# foundry-platform v2.0.0
 
-> **v1.2.0** renames the module's resources from `this` and ad hoc names to the Azure resource
-> abbreviations their Azure names already use (`cosno`, `st`, `srch`, `kv`, `aif`, `proj`, ...).
-> `moved` blocks carry every renamed resource across, so upgrading from v1.0.0 or v1.1.0 plans
-> with **no changes**. Inputs and outputs are the same as v1.1.0. See
-> [Resource names](#resource-names) and [Version history](#version-history).
+> **v2.0.0** drops the `moved` blocks that v1.2.0 used to carry resources from their old names
+> (`this`, `ai`, `foundry`, `guardrail`) to the Azure abbreviations (`cosno`, `st`, `srch`, `kv`,
+> `aif`, `proj`, ...). **A caller still on v1.0.0 or v1.1.0 must upgrade through v1.2.0 first**
+> (tag `foundry-v1.2.0`) and apply once, or its resources are destroyed and recreated. Inputs and
+> outputs are the same as v1.2.0. See [Version history](#version-history).
 
 A Terraform module that builds **one Microsoft Foundry resource** with the Standard agent setup on
 private networking, in the same way for every team.
@@ -203,7 +203,7 @@ data "azurerm_log_analytics_workspace" "team" {
 }
 
 module "foundry" {
-  source = "../modules/foundry-platform/v1.1.0"     # or the git source once moved (Section 13)
+  source = "../modules/foundry-platform/v2.0.0"     # or the git source once moved (Section 13)
 
   workload    = "ai"
   environment = "itdev"
@@ -329,8 +329,8 @@ name uses, so the Terraform address and the Azure name match. Resources that are
 | `azurerm_cognitive_deployment.model["<deployment>"]` | the deployment name | `.this` |
 | `azurerm_application_insights.appi["<use case>"]` | `appi-...` | `.this` |
 
-`moved.tf` holds a `moved` block for each rename. Keep them while anyone might still upgrade from
-v1.1.0 or earlier.
+The `moved` blocks for these renames were in v1.2.0 only. From v2.0.0 a caller on the old names
+must apply v1.2.0 (tag `foundry-v1.2.0`) once before upgrading.
 
 | File | Resources | Provider resource types |
 |---|---|---|
@@ -342,7 +342,6 @@ v1.1.0 or earlier.
 | `connections.tf` | stages 2 and 3 | `azapi_resource` (connections, capability hosts) and `data.azapi_resource` (project internalId) |
 | `projects.tf` | stages 3 and 4 | `azurerm_cognitive_account_project` (native) |
 | `models.tf` | stage 4 | `azurerm_cognitive_account_rai_policy`, `azurerm_cognitive_deployment` (native) |
-| `moved.tf` (v1.2.0) | none | `moved` blocks from the v1.1.0 names to the v1.2.0 names |
 | `use_cases.tf` (v1.1.0) | stage 3 and later | `azurerm_application_insights`, `azurerm_role_assignment` (native), and `azapi_resource` for the Application Insights connection |
 
 ### `versions.tf`
@@ -371,10 +370,10 @@ setting are then skipped too.
 | Resource | Notes |
 |---|---|
 | `azurerm_resource_group.rg` | Holds the Foundry account, projects, private endpoints and every store the module creates |
-| `azurerm_cosmosdb_account.cosno` | Serverless, Session consistency, continuous backup. `prevent_destroy`, and `ignore_changes` on capabilities so Terraform never triggers the one-way serverless-to-provisioned change |
-| `azurerm_storage_account.st` | StorageV2, TLS 1.2, no shared keys, no public blobs, 7-day soft delete. `prevent_destroy` |
+| `azurerm_cosmosdb_account.cosno` | Serverless, Session consistency, continuous backup. `ignore_changes` on capabilities so Terraform never triggers the one-way serverless-to-provisioned change |
+| `azurerm_storage_account.st` | StorageV2, TLS 1.2, no shared keys, no public blobs, 7-day soft delete |
 | `azurerm_search_service.srch` | Size from `search`, local auth off |
-| `azurerm_key_vault.kv` | RBAC, 90-day soft delete, purge protection. `prevent_destroy`, because deleting it breaks the Foundry account |
+| `azurerm_key_vault.kv` | RBAC, 90-day soft delete, purge protection. Deleting it breaks the Foundry account, and purge protection keeps its name reserved for 90 days |
 | `azurerm_role_assignment.deployer_*` | The pipeline identity's Cosmos DB Operator and Storage Blob Data Contributor |
 | `azurerm_private_endpoint.pep` | `cosno`, `st`, `srch` and `kv` at stage 1, and `aif` (Foundry, on `foundry_private_endpoint_ip`) from stage 2. DNS zone groups are ignored after creation, so Azure Policy can add them |
 | `azurerm_monitor_diagnostic_setting.diag` | All logs and metrics to `log_analytics_workspace_id`, for each store and, from stage 2, the Foundry account |
@@ -382,7 +381,7 @@ setting are then skipped too.
 ### `foundry.tf`: stage 2
 | Resource | Notes |
 |---|---|
-| `azurerm_cognitive_account.aif` | The Foundry account: `kind = "AIServices"`, S0, system-assigned identity, `project_management_enabled`, `local_auth_enabled = false`, public access off, `network_acls` deny, and `network_injection { scenario = "agent" }` into the agent subnet. `prevent_destroy` |
+| `azurerm_cognitive_account.aif` | The Foundry account: `kind = "AIServices"`, S0, system-assigned identity, `project_management_enabled`, `local_auth_enabled = false`, public access off, `network_acls` deny, and `network_injection { scenario = "agent" }` into the agent subnet |
 | `azurerm_role_assignment.foundry_kv_secrets_officer` + `time_sleep.foundry_kv_role` | The account's identity gets Key Vault Secrets Officer, then a 5-minute wait for it to apply |
 | `azurerm_role_assignment.apim_foundry_user` | Only when `apim_principal_id` is set |
 
@@ -447,13 +446,6 @@ APIM:
 ### `outputs.tf`
 See Section 10.
 
-### `tests/upgrade.tftest.hcl` (v1.2.0)
-Two runs with the same mocks, sharing one state: build stage 4 with **v1.1.0** (from
-`../v1.1.0`), then plan **this version** on that state. It checks the account, resource group,
-stores, project, Application Insights and private endpoints keep their IDs, which they only do if
-the `moved` blocks work. Removing one makes it fail. It needs Terraform 1.11 or later to run
-(`state_key`), and the `v1.1.0` folder next to this one.
-
 ### `tests/existing.tftest.hcl`
 Nine tests with mocked azurerm, azapi and time providers, so they need no Azure access. Run
 `terraform test` in the module folder:
@@ -491,8 +483,8 @@ Why the build is staged:
 
 Rules:
 - **Start every new Foundry resource at 1**, and leave it at **4** once it's built.
-- **Never lower it.** Lowering removes resources from the config. `prevent_destroy` blocks the
-  account and the stores, but other resources would be deleted.
+- **Never lower it.** Lowering removes resources from the config, and from v2.0.0 nothing stops
+  Terraform deleting them, including the account and the stores with their data.
 - Don't skip a stage on a new resource. Validation allows it, but you lose the checks.
 
 ---
@@ -654,7 +646,7 @@ module "foundry" {
 
 | | Created by the module | Existing |
 |---|---|---|
-| The resource | Created, with `prevent_destroy` | Read at plan time. Never changed or deleted |
+| The resource | Created | Read at plan time. Never changed or deleted |
 | Private endpoint | Created in `private_endpoint_subnet_id` | **Not created.** It must already have one that resolves from the agent subnet |
 | Diagnostic setting | Created, to `log_analytics_workspace_id` | **Not created.** Its owner's diagnostics stay as they are |
 | Roles Foundry needs on it | Assigned | **Assigned** (Section 7). Remove them yourself if you stop using it |
@@ -718,8 +710,10 @@ The root passes the ones it needs through its own `outputs.tf`.
 
 ## 11. Settings you can't change later
 
-Changing any of these means a replacement, which `prevent_destroy` blocks on the account and
-the stores. Treat them as decisions made once, before stage 1.
+Changing any of these means Terraform destroys and recreates the resource. From v2.0.0 there's no
+`prevent_destroy`, so **check every plan for replacements before applying**: a replaced store loses
+its data, and a replaced Key Vault can't reuse its name for 90 days. Treat these as decisions made
+once, before stage 1.
 
 | Setting | Input | Why |
 |---|---|---|
@@ -830,6 +824,7 @@ recreated:
 
 | Version | Date | Changes |
 |---|---|---|
+| **2.0.0** | 2026-12-02 | **Removed** `moved.tf`: callers on v1.0.0 or v1.1.0 must apply v1.2.0 once first. **Removed** `prevent_destroy` from the Foundry account and the data stores (commit `d6dfaa2`), so a change to a fixed setting or a name now destroys and recreates them, with their data. **Breaking** |
 | **1.2.0** | 2026-12-02 | **Renamed** resources to the Azure abbreviations their names use (see Resource names), with `moved` blocks, so upgrading plans with no changes. **Added** an upgrade test from v1.1.0. Inputs, outputs and behaviour unchanged |
 | **1.1.0** | 2026-12-01 | **Added** Application Insights per use case (`application_insights`) and each project's connection to it (`projects[*].application_insights`). **Added** extra roles on a single project (`projects[*].role_assignments`). **Added** the outputs `application_insights_ids` and `application_insights_connection_strings`. **Fixed** projects with an empty `description` failing to create (azurerm rejects an empty string). Examples: `subscription_id` is optional, falling back to `ARM_SUBSCRIPTION_ID`. No changes for existing callers |
 | **1.0.0** | 2026-12-01 | First version: azurerm for the account, projects, guardrail and models; azapi for connections and capability hosts; bring-your-own resource group, Key Vault and stores; examples for a new subscription and an existing landing zone |
