@@ -56,3 +56,8 @@ output "application_insights_connection_strings" {
   value       = { for k, a in azurerm_application_insights.appi : k => a.connection_string }
   sensitive   = true
 }
+
+output "foundry_private_endpoint_ips" {
+  description = "The three static IPs of the Foundry account's private endpoint. NSG and firewall rules must allow all of them."
+  value       = values(local.foundry_private_endpoint_ips)
+}

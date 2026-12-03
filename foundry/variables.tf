@@ -133,8 +133,13 @@ variable "private_endpoint_subnet_id" {
 }
 
 variable "foundry_private_endpoint_ip" {
-  description = "Static IP for pep-aif-*. The landing zone NSGs and the hub firewall rules name this IP, so it must not change."
+  description = "First of THREE consecutive static IPs for pep-aif-*, e.g. 10.0.0.250 uses .250, .251 and .252. All three must be free in the private endpoint subnet, and allowed by the NSG and firewall rules."
   type        = string
+
+  validation {
+    condition     = can(cidrhost("${var.foundry_private_endpoint_ip}/32", 0)) && try(tonumber(split(".", var.foundry_private_endpoint_ip)[3]) <= 252, false)
+    error_message = "foundry_private_endpoint_ip must be an IPv4 address ending in 252 or lower, because the next two addresses are used too."
+  }
 }
 
 variable "log_analytics_workspace_id" {

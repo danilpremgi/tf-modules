@@ -133,20 +133,28 @@ locals {
   # Only for the stores this module creates. An existing store keeps its own private endpoint.
   private_endpoints = merge(
     { for k, v in {
-      cosno = { create = local.create.cosmos, resource_id = local.cosmos.id, subresource = "Sql", zones = ["privatelink.documents.azure.com"], ip = null }
-      st    = { create = local.create.storage, resource_id = local.storage.id, subresource = "blob", zones = ["privatelink.blob.core.windows.net"], ip = null }
-      srch  = { create = local.create.search, resource_id = local.search.id, subresource = "searchService", zones = ["privatelink.search.windows.net"], ip = null }
-      kv    = { create = local.create.key_vault, resource_id = local.key_vault.id, subresource = "vault", zones = ["privatelink.vaultcore.azure.net"], ip = null }
+      cosno = { create = local.create.cosmos, resource_id = local.cosmos.id, subresource = "Sql", zones = ["privatelink.documents.azure.com"] }
+      st    = { create = local.create.storage, resource_id = local.storage.id, subresource = "blob", zones = ["privatelink.blob.core.windows.net"] }
+      srch  = { create = local.create.search, resource_id = local.search.id, subresource = "searchService", zones = ["privatelink.search.windows.net"] }
+      kv    = { create = local.create.key_vault, resource_id = local.key_vault.id, subresource = "vault", zones = ["privatelink.vaultcore.azure.net"] }
     } : k => v if v.create },
     local.stage_account ? {
       aif = {
         resource_id = azurerm_cognitive_account.aif[0].id
         subresource = "account"
         zones       = ["privatelink.cognitiveservices.azure.com", "privatelink.openai.azure.com", "privatelink.services.ai.azure.com"]
-        ip          = var.foundry_private_endpoint_ip # Named in the landing zone NSGs and hub firewall rules
       }
     } : {}
   )
+
+  # A Foundry account's private endpoint has three members, and Azure rejects it unless every one
+  # has a static IP. They take foundry_private_endpoint_ip and the next two addresses. NSG and
+  # firewall rules must allow all three.
+  foundry_ip_octets = split(".", var.foundry_private_endpoint_ip)
+  foundry_private_endpoint_ips = {
+    for i, member in ["default", "secondary", "third"] :
+    member => join(".", concat(slice(local.foundry_ip_octets, 0, 3), [tostring(tonumber(local.foundry_ip_octets[3]) + i)]))
+  }
 }
 
 resource "azurerm_private_endpoint" "pep" {
@@ -167,12 +175,12 @@ resource "azurerm_private_endpoint" "pep" {
   }
 
   dynamic "ip_configuration" {
-    for_each = each.value.ip == null ? [] : [each.value.ip]
+    for_each = each.key == "aif" ? local.foundry_private_endpoint_ips : {}
     content {
-      name               = "default"
+      name               = ip_configuration.key
       private_ip_address = ip_configuration.value
       subresource_name   = each.value.subresource
-      member_name        = "default" # To confirm for the "account" sub-resource on the first build
+      member_name        = ip_configuration.key
     }
   }
 
@@ -205,6 +213,15 @@ locals {
   )
 }
 
+locals {
+  # Azure stores "AllMetrics" as these named categories for Cosmos DB and Storage, so asking for
+  # AllMetrics there would show a change in every plan.
+  metric_categories = {
+    cosno = ["Requests", "SLI"]
+    st    = ["Capacity", "Transaction"]
+  }
+}
+
 resource "azurerm_monitor_diagnostic_setting" "diag" {
   for_each = local.diagnostics
 
@@ -216,7 +233,10 @@ resource "azurerm_monitor_diagnostic_setting" "diag" {
     category_group = "allLogs"
   }
 
-  enabled_metric {
-    category = "AllMetrics"
+  dynamic "enabled_metric" {
+    for_each = toset(lookup(local.metric_categories, each.key, ["AllMetrics"]))
+    content {
+      category = enabled_metric.value
+    }
   }
 }

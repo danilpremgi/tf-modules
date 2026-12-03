@@ -1,4 +1,4 @@
-# foundry-platform v2.0.0
+# foundry-platform v2.0.1
 
 > **v2.0.0** drops the `moved` blocks that v1.2.0 used to carry resources from their old names
 > (`this`, `ai`, `foundry`, `guardrail`) to the Azure abbreviations (`cosno`, `st`, `srch`, `kv`,
@@ -203,7 +203,7 @@ data "azurerm_log_analytics_workspace" "team" {
 }
 
 module "foundry" {
-  source = "../modules/foundry-platform/v2.0.0"     # or the git source once moved (Section 13)
+  source = "../modules/foundry-platform/v2.0.1"     # or the git source once moved (Section 13)
 
   workload    = "ai"
   environment = "itdev"
@@ -267,7 +267,7 @@ Required inputs have no default. **Fixed** means it can't change after the resou
 |---|---|---|---|
 | `agent_subnet_id` | string | required | Subnet ID injected into the Foundry account for agents. Must be delegated to `Microsoft.App/environments` and not used by another Foundry resource. **Fixed** |
 | `private_endpoint_subnet_id` | string | required | Subnet ID for all five private endpoints |
-| `foundry_private_endpoint_ip` | string | required | Static IP for the Foundry account's private endpoint. Must be free in that subnet, and must match the NSG and firewall rules |
+| `foundry_private_endpoint_ip` | string | required | First of **three consecutive** static IPs for the Foundry account's private endpoint (`10.0.0.250` uses `.250`, `.251` and `.252`). All three must be free in that subnet and allowed by the NSG and firewall rules |
 | `log_analytics_workspace_id` | string | required | Workspace resource ID for the diagnostic settings. Can be in another subscription (Section 9.8) |
 | `private_dns_zone_ids` | map(string) | `{}` | Leave empty when Azure Policy adds the private DNS records, which is the Clarion default. Otherwise give a map of zone name to zone ID for `privatelink.documents.azure.com`, `privatelink.blob.core.windows.net`, `privatelink.search.windows.net`, `privatelink.vaultcore.azure.net`, `privatelink.cognitiveservices.azure.com`, `privatelink.openai.azure.com` and `privatelink.services.ai.azure.com`. The zone groups are ignored after creation either way |
 | `apim_principal_id` | string | `null` | Object ID of the team's APIM managed identity. When set, APIM gets **Foundry User** on the account, and **Foundry Agent Consumer** on projects with `published_by_apim = true` |
@@ -696,6 +696,7 @@ stage 1.
 | `foundry_endpoint` | Account endpoint URL | APIM models API backend |
 | `foundry_principal_id` | Account's managed identity | Granting it access to other resources |
 | `private_endpoint_ips` | Map of `cosno`, `st`, `srch`, `kv`, `aif` to private IP | Hub firewall rules and NSGs. Check `aif` matches `foundry_private_endpoint_ip` |
+| `foundry_private_endpoint_ips` | The Foundry private endpoint's three static IPs | Hub firewall rules and NSGs |
 | `project_principal_ids` | Map of project to identity object ID | APIM identity tfvars (`Models.Invoke`) and scope allowlists |
 | `project_ids` | Map of project to resource ID | Agent pipelines, role assignments |
 | `project_workspace_ids` | Map of project to workspace GUID | Finding the project's Cosmos DB containers and blob containers |
@@ -734,7 +735,7 @@ once, before stage 1.
 |---|---|---|
 | Stage 1: a private endpoint name resolves to a public IP | The DNS policy hasn't added the record yet, or the zone isn't linked to the hub | Wait for the policy, or check the zone links in Sub-Connectivity-001 |
 | Stage 2: the account fails with network or agent provisioning errors | Hub firewall AI rules missing, or the agent subnet isn't delegated | Check the firewall rule collection group and the delegation, then re-run |
-| Stage 2: the private endpoint fails on its IP | The IP is taken, or `member_name` is wrong for the `account` sub-resource | Check the IP is free. Confirm `member_name` (Section 14) |
+| Stage 2: the private endpoint fails on its IP | One of its three IPs is taken or outside the subnet | Check `foundry_private_endpoint_ip` and the next two addresses are free |
 | Stage 2: `kv_connection` fails | The Key Vault role hasn't applied yet, or `authType` is wrong | Re-run after the role applies (up to 30 minutes). Confirm `authType` (Section 14) |
 | Stage 3: the capability host fails with authorisation errors | Roles not yet applied | Raise `role_propagation_wait` and re-run |
 | Stage 3: the capability host fails with DNS or connectivity errors | The agent subnet can't resolve or reach the stores' private endpoints | Check name resolution from the agent subnet to each store's private endpoint, fix DNS, then retry |
@@ -778,7 +779,6 @@ These are marked `confirm` in the code. Check each on the first build, at the st
 
 | Item | Where | When to check |
 |---|---|---|
-| `member_name` for the Foundry private endpoint's static IP (`account` sub-resource) | `data_stores.tf` | Stage 2 |
 | Key Vault connection `authType = "AccountManagedIdentity"`. Schema validation is off for it | `connections.tf` | Stage 2 |
 | `capabilityHostKind = "Agents"` on the project capability host, and the preview API version. Schema validation is off for it | `connections.tf` | Stage 3 |
 | The project's `internalId`, read with azapi, matches the prefix of the containers Agent Service creates | `connections.tf` | Stage 4 |
@@ -824,6 +824,7 @@ recreated:
 
 | Version | Date | Changes |
 |---|---|---|
+| **2.0.1** | 2026-12-03 | **Fixed** the Foundry private endpoint failing at stage 2: Azure needs a static IP for each of its three members, so it now uses `foundry_private_endpoint_ip` and the next two addresses. **Fixed** the Cosmos DB and Storage diagnostic settings showing a change in every plan. **Added** the output `foundry_private_endpoint_ips` |
 | **2.0.0** | 2026-12-02 | **Removed** `moved.tf`: callers on v1.0.0 or v1.1.0 must apply v1.2.0 once first. **Removed** `prevent_destroy` from the Foundry account and the data stores (commit `d6dfaa2`), so a change to a fixed setting or a name now destroys and recreates them, with their data. **Breaking** |
 | **1.2.0** | 2026-12-02 | **Renamed** resources to the Azure abbreviations their names use (see Resource names), with `moved` blocks, so upgrading plans with no changes. **Added** an upgrade test from v1.1.0. Inputs, outputs and behaviour unchanged |
 | **1.1.0** | 2026-12-01 | **Added** Application Insights per use case (`application_insights`) and each project's connection to it (`projects[*].application_insights`). **Added** extra roles on a single project (`projects[*].role_assignments`). **Added** the outputs `application_insights_ids` and `application_insights_connection_strings`. **Fixed** projects with an empty `description` failing to create (azurerm rejects an empty string). Examples: `subscription_id` is optional, falling back to `ARM_SUBSCRIPTION_ID`. No changes for existing callers |
