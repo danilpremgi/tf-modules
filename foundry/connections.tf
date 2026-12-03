@@ -17,7 +17,7 @@ locals {
 
 # Must be the FIRST connection on the resource, and only one is allowed. Without it Foundry keeps
 # connection secrets in a Microsoft-managed vault outside Clarion's subscription.
-# Confirm the properties on the first build against one read back with az rest.
+# Same properties as Microsoft's Foundry sample, and deployed successfully.
 resource "azapi_resource" "kv_connection" {
   count = local.stage_account ? 1 : 0
 
@@ -27,7 +27,7 @@ resource "azapi_resource" "kv_connection" {
   retry     = local.foundry_retry
 
   # The Foundry docs use AccountManagedIdentity for the Key Vault connection; azapi's embedded
-  # schema doesn't list it yet. Confirm on the first build.
+  # schema doesn't list it yet.
   schema_validation_enabled = false
 
   body = {
@@ -59,7 +59,7 @@ resource "azapi_resource" "connection_cosmos" {
 
   body = {
     properties = {
-      category = "CosmosDB"
+      category = "CosmosDb" # The spelling Azure stores. Any other shows a change in every plan
       target   = local.cosmos.endpoint
       authType = "AAD"
       metadata = { ApiType = "Azure", ResourceId = local.cosmos.id, location = var.location }
@@ -119,7 +119,6 @@ resource "azapi_resource" "project_capability_host" {
   retry     = local.foundry_retry
 
   # capabilityHostKind isn't in azapi's embedded schema for the project capability host.
-  # Confirm on the first build against one read back with az rest.
   schema_validation_enabled = false
 
   body = {

@@ -1,4 +1,4 @@
-# foundry-platform v2.0.1: the Foundry platform module using azurerm wherever the pinned
+# foundry-platform v2.0.2: the Foundry platform module using azurerm wherever the pinned
 # version supports it natively, and azapi ONLY for what azurerm can't do yet.
 #
 #   azurerm (native)                                  azapi (no azurerm resource below 4.60)

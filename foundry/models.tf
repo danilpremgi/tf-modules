@@ -8,8 +8,8 @@
 
 locals {
   # azurerm requires a severity_threshold on every filter. Jailbreak, indirect attack and protected
-  # material have no severity in Azure, so they get "Medium" too. Confirm on the first build that
-  # Azure accepts this, by reading the policy back with az rest.
+  # material have no severity in Azure, so they get "Medium" too, which
+  # Azure accepts.
   rai_filters = concat(
     flatten([
       for f in ["Hate", "Sexual", "Violence", "Selfharm"] : [

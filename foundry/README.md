@@ -1,4 +1,4 @@
-# foundry-platform v2.0.1
+# foundry-platform v2.0.2
 
 > **v2.0.0** drops the `moved` blocks that v1.2.0 used to carry resources from their old names
 > (`this`, `ai`, `foundry`, `guardrail`) to the Azure abbreviations (`cosno`, `st`, `srch`, `kv`,
@@ -203,7 +203,7 @@ data "azurerm_log_analytics_workspace" "team" {
 }
 
 module "foundry" {
-  source = "../modules/foundry-platform/v2.0.1"     # or the git source once moved (Section 13)
+  source = "../modules/foundry-platform/v2.0.2"     # or the git source once moved (Section 13)
 
   workload    = "ai"
   environment = "itdev"
@@ -779,11 +779,8 @@ These are marked `confirm` in the code. Check each on the first build, at the st
 
 | Item | Where | When to check |
 |---|---|---|
-| Key Vault connection `authType = "AccountManagedIdentity"`. Schema validation is off for it | `connections.tf` | Stage 2 |
-| `capabilityHostKind = "Agents"` on the project capability host, and the preview API version. Schema validation is off for it | `connections.tf` | Stage 3 |
 | The project's `internalId`, read with azapi, matches the prefix of the containers Agent Service creates | `connections.tf` | Stage 4 |
 | The `apim-agent-models` connection's category, `authType` and metadata. Create one in the portal, read it back and copy it. If it only offers a key, stop | `connections.tf` | Before setting `apim_connection_models` |
-| `severity_threshold = "Medium"` is accepted on the Jailbreak, Indirect Attack and Protected Material filters, which have no severity in Azure. Read the policy back with `az rest` | `models.tf` | Stage 4 |
 | The Application Insights connection's category (`AppInsights`), `authType` (`ApiKey`) and credential shape. Create one in the portal, read it back with `az rest` and compare | `use_cases.tf` | Stage 3 |
 | Serverless Cosmos DB zone redundancy in UK South, before any Prod use | `variables.tf` | Before Prod |
 | Guardrail filter values | `models.tf` | Security |
@@ -824,6 +821,7 @@ recreated:
 
 | Version | Date | Changes |
 |---|---|---|
+| **2.0.2** | 2026-12-03 | **Fixed** the projects' Cosmos DB connection showing a change in every plan. Removed three "to confirm" items that the sandbox build proved |
 | **2.0.1** | 2026-12-03 | **Fixed** the Foundry private endpoint failing at stage 2: Azure needs a static IP for each of its three members, so it now uses `foundry_private_endpoint_ip` and the next two addresses. **Fixed** the Cosmos DB and Storage diagnostic settings showing a change in every plan. **Added** the output `foundry_private_endpoint_ips` |
 | **2.0.0** | 2026-12-02 | **Removed** `moved.tf`: callers on v1.0.0 or v1.1.0 must apply v1.2.0 once first. **Removed** `prevent_destroy` from the Foundry account and the data stores (commit `d6dfaa2`), so a change to a fixed setting or a name now destroys and recreates them, with their data. **Breaking** |
 | **1.2.0** | 2026-12-02 | **Renamed** resources to the Azure abbreviations their names use (see Resource names), with `moved` blocks, so upgrading plans with no changes. **Added** an upgrade test from v1.1.0. Inputs, outputs and behaviour unchanged |
