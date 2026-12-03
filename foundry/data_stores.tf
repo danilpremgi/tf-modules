@@ -1,8 +1,3 @@
-# Build stage 1: resource group, the agent data stores and
-# Key Vault, each with public access and local auth disabled and a private endpoint.
-# Databases and containers are NOT created here. Agent Service creates them with each project's
-# capability host.
-
 resource "azurerm_resource_group" "rg" {
   count = local.create.rg ? 1 : 0
 
@@ -11,8 +6,6 @@ resource "azurerm_resource_group" "rg" {
   tags     = var.tags
 }
 
-# Cosmos DB for NoSQL, serverless. Serverless to provisioned is one way
-# only, so capabilities must never change here.
 resource "azurerm_cosmosdb_account" "cosno" {
   count = local.create.cosmos ? 1 : 0
 
@@ -36,7 +29,7 @@ resource "azurerm_cosmosdb_account" "cosno" {
   geo_location {
     location          = var.location
     failover_priority = 0
-    zone_redundant    = var.zone_redundant # fixed
+    zone_redundant    = var.zone_redundant
   }
 
   backup {
@@ -45,7 +38,7 @@ resource "azurerm_cosmosdb_account" "cosno" {
   }
 
   lifecycle {
-    ignore_changes = [capabilities] # Terraform must never trigger the one-way capacity change
+    ignore_changes = [capabilities] # Serverless to provisioned can't be undone
   }
 }
 
@@ -87,7 +80,7 @@ resource "azurerm_search_service" "srch" {
   replica_count                 = var.search.replica_count
   partition_count               = var.search.partition_count
   public_network_access_enabled = false
-  local_authentication_enabled  = false # Entra ID only
+  local_authentication_enabled  = false
   tags                          = var.tags
 }
 
@@ -113,8 +106,6 @@ resource "azurerm_key_vault" "kv" {
   lifecycle {}
 }
 
-# The Terraform service connection's roles. Microsoft needs these on the identity that provisions
-# the capability settings.
 resource "azurerm_role_assignment" "deployer_cosmos_operator" {
   scope              = local.cosmos.id
   role_definition_id = local.role_def.cosmos_db_operator
@@ -127,10 +118,7 @@ resource "azurerm_role_assignment" "deployer_blob_contributor" {
   principal_id       = data.azurerm_client_config.current.object_id
 }
 
-## Private endpoints, all in the private endpoint subnet and the Foundry resource group.
-
 locals {
-  # Only for the stores this module creates. An existing store keeps its own private endpoint.
   private_endpoints = merge(
     { for k, v in {
       cosno = { create = local.create.cosmos, resource_id = local.cosmos.id, subresource = "Sql", zones = ["privatelink.documents.azure.com"] }
@@ -147,9 +135,7 @@ locals {
     } : {}
   )
 
-  # A Foundry account's private endpoint has three members, and Azure rejects it unless every one
-  # has a static IP. They take foundry_private_endpoint_ip and the next two addresses. NSG and
-  # firewall rules must allow all three.
+  # The Foundry private endpoint has three members, and each needs its own static IP.
   foundry_ip_octets = split(".", var.foundry_private_endpoint_ip)
   foundry_private_endpoint_ips = {
     for i, member in ["default", "secondary", "third"] :
@@ -193,15 +179,11 @@ resource "azurerm_private_endpoint" "pep" {
   }
 
   lifecycle {
-    # Azure Policy adds the private DNS zone group, as for other private endpoints.
-    ignore_changes = [tags, private_dns_zone_group]
+    ignore_changes = [tags, private_dns_zone_group] # Azure Policy can add the DNS zone group
   }
 }
 
-## Diagnostics, all to the Log Analytics workspace (var.log_analytics_workspace_id).
-
 locals {
-  # Only for the stores this module creates. An existing store keeps its owner's diagnostics.
   diagnostics = merge(
     { for k, v in {
       cosno = { create = local.create.cosmos, id = local.cosmos.id }
@@ -214,8 +196,7 @@ locals {
 }
 
 locals {
-  # Azure stores "AllMetrics" as these named categories for Cosmos DB and Storage, so asking for
-  # AllMetrics there would show a change in every plan.
+  # Azure stores AllMetrics as these, so asking for AllMetrics shows a change in every plan.
   metric_categories = {
     cosno = ["Requests", "SLI"]
     st    = ["Capacity", "Transaction"]

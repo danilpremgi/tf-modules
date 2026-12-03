@@ -29,7 +29,7 @@ variable "names" {
     any that are in var.existing.
   EOT
   type = object({
-    foundry_account = string # Also the custom subdomain (fixed)
+    foundry_account = string
     resource_group  = optional(string)
     cosmos          = optional(string)
     storage         = optional(string)
@@ -107,7 +107,7 @@ variable "build_stage" {
   }
 }
 
-## Existing resources, from the team's landing zone
+## Landing zone
 
 variable "agent_subnet_id" {
   description = <<-EOT
@@ -157,9 +157,6 @@ variable "private_dns_zone_ids" {
 }
 
 ## Access
-
-# People's roles (Cloud Infrastructure group: Foundry User standing, Account Owner eligible) are
-# assigned through PIM, not Terraform.
 
 variable "apim_principal_id" {
   description = <<-EOT
@@ -296,8 +293,8 @@ variable "model_deployments" {
   type = map(object({
     model    = string
     version  = string
-    sku_name = optional(string, "Standard") # Standard = Regional Standard
-    capacity = number                       # thousands of TPM
+    sku_name = optional(string, "Standard")
+    capacity = number # thousands of tokens per minute
   }))
   default = {}
 

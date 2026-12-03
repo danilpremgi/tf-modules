@@ -1,23 +1,11 @@
-# Foundry connections and capability hosts, with azapi.
-#
-# azurerm below 4.60 has no resource for either (connections arrive in 4.81.0, capability hosts in
-# none yet), so these are the only azapi resources in the module. Their parents (the account and
-# projects) are azurerm resources. Each is tracked on its own, retries on conflicts, and shows
-# drift in a plan.
-
 locals {
   connections_api = "2025-06-01"
-  caphost_api     = "2025-04-01-preview" # Preview: capability host settings aren't in a GA API version yet
+  caphost_api     = "2025-04-01-preview"
 
-  # Conflicts Foundry returns while another operation runs on the same account.
   foundry_retry = { error_message_regex = ["IfMatchPreconditionFailed", "RequestConflict", "CannotDeleteResource", "provisioning state is not terminal", "nested resources exist", "Another operation is (in progress|being performed)"] }
 }
 
-## Stage 2: the account's Key Vault connection
-
-# Must be the FIRST connection on the resource, and only one is allowed. Without it Foundry keeps
-# connection secrets in a Microsoft-managed vault outside Clarion's subscription.
-# Same properties as Microsoft's Foundry sample, and deployed successfully.
+# Must be the account's first connection.
 resource "azapi_resource" "kv_connection" {
   count = local.stage_account ? 1 : 0
 
@@ -26,8 +14,6 @@ resource "azapi_resource" "kv_connection" {
   parent_id = azurerm_cognitive_account.aif[0].id
   retry     = local.foundry_retry
 
-  # The Foundry docs use AccountManagedIdentity for the Key Vault connection; azapi's embedded
-  # schema doesn't list it yet.
   schema_validation_enabled = false
 
   body = {
@@ -47,8 +33,6 @@ resource "azapi_resource" "kv_connection" {
   depends_on = [time_sleep.foundry_kv_role, azurerm_private_endpoint.pep]
 }
 
-## Stage 3: each project's store connections, one at a time, then its capability host
-
 resource "azapi_resource" "connection_cosmos" {
   for_each = local.projects
 
@@ -59,7 +43,7 @@ resource "azapi_resource" "connection_cosmos" {
 
   body = {
     properties = {
-      category = "CosmosDb" # The spelling Azure stores. Any other shows a change in every plan
+      category = "CosmosDb" # Azure's spelling. CosmosDB shows a change in every plan
       target   = local.cosmos.endpoint
       authType = "AAD"
       metadata = { ApiType = "Azure", ResourceId = local.cosmos.id, location = var.location }
@@ -109,7 +93,7 @@ resource "azapi_resource" "connection_search" {
   depends_on = [azapi_resource.connection_storage]
 }
 
-# Fixed per project: to change its stores, delete and recreate the project.
+# Can't be changed later. Recreating the project loses its agent data.
 resource "azapi_resource" "project_capability_host" {
   for_each = local.projects
 
@@ -118,7 +102,6 @@ resource "azapi_resource" "project_capability_host" {
   parent_id = azurerm_cognitive_account_project.proj[each.key].id
   retry     = local.foundry_retry
 
-  # capabilityHostKind isn't in azapi's embedded schema for the project capability host.
   schema_validation_enabled = false
 
   body = {
@@ -133,8 +116,6 @@ resource "azapi_resource" "project_capability_host" {
   depends_on = [time_sleep.project_roles, azapi_resource.connection_search]
 }
 
-# The project's internalId (the prefix of the containers Agent Service creates), which
-# azurerm_cognitive_account_project doesn't expose. Read once the project exists.
 data "azapi_resource" "project" {
   for_each = local.projects
 
@@ -143,12 +124,7 @@ data "azapi_resource" "project" {
   response_export_values = ["properties.internalId"]
 }
 
-## APIM connection
-
-# Each project's apim-agent-models connection. ILLUSTRATIVE: the properties are NOT confirmed.
-# Before using it, create one in the portal with Entra ID authentication, read it back with
-# az rest, copy the category, authType and metadata here, then delete it and recreate it from
-# Terraform. If the portal only offers a key, STOP: the connection must not use a key.
+# UNTESTED: copy the properties from one made in the portal. It must use Entra ID, never a key.
 resource "azapi_resource" "apim_connection" {
   for_each = { for p, v in local.projects : p => v if length(v.apim_connection_models) > 0 }
 
@@ -159,12 +135,12 @@ resource "azapi_resource" "apim_connection" {
 
   body = {
     properties = {
-      category = "ApiManagement" # confirm
+      category = "ApiManagement"
       target   = "https://${var.ai_hostname}/ai/${var.apim_scope}/agent-models/openai/v1"
-      authType = "AAD" # confirm: must be Entra ID as the project identity, never a key
+      authType = "AAD"
       metadata = {
-        audience = "api://ai-gateway-${var.gateway_environment}"                           # confirm where the portal puts this
-        models   = jsonencode([for m in each.value.apim_connection_models : { name = m }]) # confirm format
+        audience = "api://ai-gateway-${var.gateway_environment}"
+        models   = jsonencode([for m in each.value.apim_connection_models : { name = m }])
       }
     }
   }

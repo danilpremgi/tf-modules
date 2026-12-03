@@ -1,15 +1,5 @@
-# Build stage 4: the guardrail policy, and model deployments.
-#
-# The guardrail policy is created at build and kept. Filter values are proposed, for Security to confirm.
-#
-# Model deployments: version pinned, no auto-upgrade, the guardrail policy on every one. New
-# deployments are added ONE AT A TIME (one per pipeline run), because Foundry rejects concurrent
-# deployments. Model version changes are made side by side, never in place.
-
 locals {
-  # azurerm requires a severity_threshold on every filter. Jailbreak, indirect attack and protected
-  # material have no severity in Azure, so they get "Medium" too, which
-  # Azure accepts.
+  # azurerm requires a severity on every filter, even those Azure gives none.
   rai_filters = concat(
     flatten([
       for f in ["Hate", "Sexual", "Violence", "Selfharm"] : [
@@ -31,7 +21,7 @@ resource "azurerm_cognitive_account_rai_policy" "raip" {
   name                 = var.guardrail_policy_name
   cognitive_account_id = azurerm_cognitive_account.aif[0].id
   base_policy_name     = "Microsoft.DefaultV2"
-  mode                 = "Default" # Synchronous filtering: blocked content never reaches the caller
+  mode                 = "Default"
   tags                 = var.tags
 
   dynamic "content_filter" {
@@ -46,6 +36,7 @@ resource "azurerm_cognitive_account_rai_policy" "raip" {
   }
 }
 
+# Add one per run: Foundry rejects deployments made at the same time.
 resource "azurerm_cognitive_deployment" "model" {
   for_each = local.stage_post_cap ? var.model_deployments : {}
 

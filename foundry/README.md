@@ -775,7 +775,7 @@ out its own repo and won't find the module. Before other teams use it:
 
 ## 14. Still to confirm
 
-These are marked `confirm` in the code. Check each on the first build, at the stage shown.
+Check each on the first build, at the stage shown.
 
 | Item | Where | When to check |
 |---|---|---|

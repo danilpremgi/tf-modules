@@ -7,7 +7,7 @@ locals {
 
   location_short = var.location_short
   sub_scope      = "/subscriptions/${data.azurerm_client_config.current.subscription_id}"
-  # Role definition IDs, not names: the Foundry roles have been renamed, so names aren't stable.
+  # IDs, not names: Microsoft has renamed the Foundry roles.
   roles = {
     foundry_user                  = "53ca6127-db72-4b80-b1b0-d745d6d5456d"
     foundry_agent_consumer        = "eed3b665-ab3a-47b6-8f48-c9382fb1dad6"
@@ -20,14 +20,11 @@ locals {
     key_vault_secrets_officer     = "b86a8fe4-44ce-4948-aee5-eccb2c155cd7"
   }
 
-  # Cosmos DB built-in data plane role
   cosmos_data_contributor = "00000000-0000-0000-0000-000000000002"
 
   role_def = { for k, v in local.roles : k => "${local.sub_scope}/providers/Microsoft.Authorization/roleDefinitions/${v}" }
 
-
   apim_principal_id = var.apim_principal_id
 
-  # Zone-redundant storage when var.zone_redundant (Prod).
   storage_replication = var.zone_redundant ? "ZRS" : "LRS"
 }

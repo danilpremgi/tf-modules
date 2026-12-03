@@ -1,17 +1,6 @@
-# Build stage 3: projects, their runtime roles, then their store connections and capability host
-# (azapi, connections.tf). The first apply at this stage is the first time the agent subnet has to
-# resolve and reach the stores' private endpoints: if the capability host fails, check DNS from the
-# agent subnet before retrying.
-#
-# Stage 4: data-plane roles on what the capability host creates.
-#
-# Capability settings are fixed per project. To change which stores a project uses, delete and
-# recreate the project (and lose its agent data).
-
 locals {
   projects = local.stage_projects ? var.projects : {}
 
-  # Runtime roles per project identity, all before the capability host
   project_roles = merge([
     for p in keys(local.projects) : {
       "${p}|foundry_user"        = { project = p, scope = azurerm_cognitive_account.aif[0].id, role = "foundry_user" }
@@ -23,8 +12,6 @@ locals {
     }
   ]...)
 
-  # The project's internalId (32 hex), read with azapi because azurerm_cognitive_account_project
-  # doesn't expose it (connections.tf), as a GUID: the prefix of the containers Agent Service creates.
   project_internal_ids = {
     for p, d in data.azapi_resource.project : p => d.output.properties.internalId
   }
@@ -49,10 +36,9 @@ resource "azurerm_cognitive_account_project" "proj" {
     type = "SystemAssigned"
   }
 
-  depends_on = [azapi_resource.kv_connection] # Key Vault must be the first connection
+  depends_on = [azapi_resource.kv_connection]
 }
 
-# Let the new project identity replicate before assigning it roles.
 resource "time_sleep" "project_identity" {
   for_each = local.projects
 
@@ -72,7 +58,6 @@ resource "azurerm_role_assignment" "project" {
   depends_on = [time_sleep.project_identity]
 }
 
-# Wait for the project roles to apply before the connections and capability host (connections.tf, azapi).
 resource "time_sleep" "project_roles" {
   for_each = local.projects
 
@@ -80,14 +65,10 @@ resource "time_sleep" "project_roles" {
   depends_on      = [azurerm_role_assignment.project]
 }
 
-## Stage 4: data-plane roles on what the capability host created
-
 locals {
   post_cap_projects = local.stage_post_cap ? local.projects : {}
 }
 
-# At database level, so it also covers the agent-definitions container Agent Service creates at
-# the first agent deployment.
 resource "azurerm_cosmosdb_sql_role_assignment" "project_enterprise_memory" {
   for_each = local.post_cap_projects
 
@@ -101,7 +82,6 @@ resource "azurerm_cosmosdb_sql_role_assignment" "project_enterprise_memory" {
   depends_on = [azapi_resource.project_capability_host]
 }
 
-# Blob Data Owner on the account, limited by ABAC to this project's *-azureml-agent containers.
 resource "azurerm_role_assignment" "project_agent_containers" {
   for_each = local.post_cap_projects
 
@@ -127,9 +107,6 @@ resource "azurerm_role_assignment" "project_agent_containers" {
   depends_on = [azapi_resource.project_capability_host]
 }
 
-## APIM
-
-# APIM calls published agents. Agent calls only, no build rights.
 resource "azurerm_role_assignment" "apim_agent_consumer" {
   for_each = var.apim_principal_id == null ? {} : { for p, v in local.projects : p => v if v.published_by_apim }
 

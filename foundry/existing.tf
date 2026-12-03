@@ -1,17 +1,3 @@
-# The existing stores are read with azapi, which sees more of their settings than azurerm data
-# sources do, so every check below runs at plan time.
-#
-# Bring your own: use an existing resource group, Key Vault or agent data store instead of the
-# module creating one. Set its ID in var.existing and the module:
-#   - doesn't create it, its private endpoint or its diagnostic setting (its owner keeps those)
-#   - reads it at plan time, so a wrong ID fails the plan rather than the apply
-#   - checks it has public network access disabled and Entra ID only auth
-#   - still assigns the roles Foundry needs on it (Key Vault Secrets Officer for the account,
-#     the project and pipeline identities' roles on the stores)
-#
-# The landing zone resources (VNet, subnets, route table, DNS zones, Log Analytics, APIM, firewall)
-# are always existing: the module only ever takes their IDs (variables.tf).
-
 data "azurerm_resource_group" "existing" {
   count = local.create.rg ? 0 : 1
 
@@ -107,7 +93,6 @@ locals {
     key_vault = var.existing.key_vault_id == null
   }
 
-  # One shape for created and existing resources, so the rest of the module doesn't care which.
   rg = local.create.rg ? {
     id   = azurerm_resource_group.rg[0].id
     name = azurerm_resource_group.rg[0].name

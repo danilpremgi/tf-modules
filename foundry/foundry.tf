@@ -1,14 +1,4 @@
-# Build stage 2: the Foundry resource with every (fixed)
-# setting on the first apply, its private endpoint (data_stores.tf), the Foundry identity's Key
-# Vault role and the Key Vault connection (connections.tf).
-#
-# HARD GATES before raising build_stage to 2:
-#   - the hub firewall rules for the agent subnet are in place, or agent provisioning fails
-#   - every stage 1 private endpoint resolves to a private IP
-#
-# Account capability host: with network injection, Agent Service creates it, bound to the agent
-# subnet, so it is NOT created here.
-
+# Agent Service creates the account capability host itself.
 resource "azurerm_cognitive_account" "aif" {
   count = local.stage_account ? 1 : 0
 
@@ -19,9 +9,9 @@ resource "azurerm_cognitive_account" "aif" {
   sku_name            = "S0"
   tags                = var.tags
 
-  custom_subdomain_name         = var.names.foundry_account # (fixed)
-  project_management_enabled    = true                      # (fixed)
-  local_auth_enabled            = false                     # Entra ID only
+  custom_subdomain_name         = var.names.foundry_account
+  project_management_enabled    = true
+  local_auth_enabled            = false
   public_network_access_enabled = false
 
   network_acls {
@@ -29,7 +19,6 @@ resource "azurerm_cognitive_account" "aif" {
     bypass         = "AzureServices"
   }
 
-  # Standard agent setup in the landing zone's agent subnet (fixed)
   network_injection {
     scenario  = "agent"
     subnet_id = var.agent_subnet_id
@@ -42,7 +31,6 @@ resource "azurerm_cognitive_account" "aif" {
   lifecycle {}
 }
 
-# Microsoft's minimum role for the Key Vault connection. Can take up to 30 minutes to apply.
 resource "azurerm_role_assignment" "foundry_kv_secrets_officer" {
   count = local.stage_account ? 1 : 0
 
@@ -53,6 +41,7 @@ resource "azurerm_role_assignment" "foundry_kv_secrets_officer" {
   skip_service_principal_aad_check = true
 }
 
+# The role can take up to 30 minutes to apply.
 resource "time_sleep" "foundry_kv_role" {
   count = local.stage_account ? 1 : 0
 
@@ -60,7 +49,6 @@ resource "time_sleep" "foundry_kv_role" {
   depends_on      = [azurerm_role_assignment.foundry_kv_secrets_officer]
 }
 
-# APIM's model calls: Foundry User on the Foundry account.
 resource "azurerm_role_assignment" "apim_foundry_user" {
   count = local.stage_account && var.apim_principal_id != null ? 1 : 0
 

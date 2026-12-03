@@ -1,11 +1,3 @@
-# v1.1.0: per use case resources (build stage 3 and later).
-#
-#   - Application Insights, one per use case (var.application_insights), workspace-based in the
-#     shared Log Analytics workspace, and a connection from each of the use case's projects to it,
-#     so their agent traces go there.
-#   - Extra role assignments on a single project (projects[*].role_assignments), for example the
-#     use case's pipeline identity as Foundry User on its own projects only.
-
 locals {
   application_insights = local.stage_projects ? var.application_insights : {}
 
@@ -17,7 +9,6 @@ locals {
     }
   ]...)
 
-  # A named role, or a role definition GUID.
   extra_role_definition = {
     for k, r in local.project_extra_roles :
     k => contains(keys(local.role_def), r.role) ? local.role_def[r.role] : "${local.sub_scope}/providers/Microsoft.Authorization/roleDefinitions/${r.role}"
@@ -36,10 +27,6 @@ resource "azurerm_application_insights" "appi" {
   tags                = var.tags
 }
 
-# The project's connection to its use case's Application Insights. Foundry's Application Insights
-# connection uses the connection string as its credential, so it's sent with sensitive_body and
-# never shown in plans. Confirm the category and authType on the first build against one created
-# in the portal and read back with az rest.
 resource "azapi_resource" "app_insights_connection" {
   for_each = local.projects_with_app_insights
 
@@ -48,7 +35,7 @@ resource "azapi_resource" "app_insights_connection" {
   parent_id = azurerm_cognitive_account_project.proj[each.key].id
   retry     = local.foundry_retry
 
-  schema_validation_enabled = false # credentials are in sensitive_body
+  schema_validation_enabled = false
 
   body = {
     properties = {
@@ -70,7 +57,6 @@ resource "azapi_resource" "app_insights_connection" {
     }
   }
 
-  # After the store connections and capability host, so they aren't created at the same time.
   depends_on = [azapi_resource.project_capability_host]
 }
 
