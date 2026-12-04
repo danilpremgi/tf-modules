@@ -1,4 +1,7 @@
-# foundry-platform v2.0.2
+# foundry-platform v3.0.0
+
+> **Upgrading from v2.x:** the default guardrail policy name is now `raip-baseline`. To keep the policy you have,
+> set `guardrail_policy_name` to its current name first, or Terraform replaces it.
 
 > **v2.0.0** drops the `moved` blocks that v1.2.0 used to carry resources from their old names
 > (`this`, `ai`, `foundry`, `guardrail`) to the Azure abbreviations (`cosno`, `st`, `srch`, `kv`,
@@ -25,15 +28,13 @@ licence). AVM updates don't reach this module automatically.
 | Model deployments (`azurerm_cognitive_deployment`) | The APIM and Application Insights connections |
 | Data stores, private endpoints, diagnostics, every role assignment | Reading a project's `internalId`, and checking existing stores |
 
-It works with **azurerm 4.55.0 up to (not including) 4.60**, so it fits every Clarion pin that
-allows 4.55 or later: the IT Dev landing zone (`< 4.57`), IT Prod (`< 4.58`) and the Foundry
-Terraform (`< 4.60`). 4.55.0 is the first version with Foundry projects. azapi is `~> 2.5`. Its tests pass on
+It works with **azurerm 4.55.0 up to (not including) 4.60**, so it fits callers that pin an
+older azurerm 4.x. 4.55.0 is the first version with Foundry projects. azapi is `~> 2.5`. Its tests pass on
 azurerm 4.55.0 and 4.56.0 with azapi 2.5.0, and on azurerm 4.59.0 with the latest azapi 2.x.
 
 Newer azurerm versions can replace some of the azapi resources ([Section 15](#15-moving-more-to-azurerm)).
 
-The `tests/` and `examples/` folders this README mentions are in
-`E:\Desktop\Foundry\modules\foundry-platform\v2.0.2`, not in the `tf-modules` repo.
+The `tests/` and `examples/` folders this README mentions aren't in this repo.
 
 - [1. What it's for](#1-what-its-for)
 - [2. What it builds](#2-what-it-builds)
@@ -55,7 +56,7 @@ The `tests/` and `examples/` folders this README mentions are in
 
 ## 1. What it's for
 
-Each team (IT, Integrations, Software Engineering) gets its own Foundry
+Each team gets its own Foundry
 resources in its own subscriptions, created only when the team first needs them:
 
 | Workload code | Where | What goes in it |
@@ -67,9 +68,8 @@ resources in its own subscriptions, created only when the team first needs them:
 All of them are built the same way, so each team calls this module once per Foundry resource. It
 can call it up to three times, each from its own root and state.
 
-The design follows `Azure-Landing-Zone-IT/Foundry/terraform/` and the AVM-aligned version of it
-(connections one at a time, a wait for each new project identity, ABAC-limited storage roles),
-written with azurerm resources instead of azapi.
+The design follows the AVM module where it helps (connections one at a time, a wait for each new project
+identity, ABAC-limited storage roles), written with azurerm resources instead of azapi.
 
 ---
 
@@ -87,7 +87,7 @@ rg-<workload>-<env>-uksouth-001                 (names.resource_group)
 └── Foundry account (AIServices)                                      (stage 2)
     ├── agent subnet injected, local auth off, public access off
     ├── Key Vault connection (always the first connection)
-    ├── guardrail policy raip-clarion-baseline                        (stage 4)
+    ├── guardrail policy raip-baseline                                (stage 4)
     ├── model deployments                                             (stage 4)
     └── projects, one per use case and environment                    (stage 3)
         ├── connections to Cosmos DB, Storage, Search (Entra ID)
@@ -114,10 +114,10 @@ to exist already: it reuses the landing zone and never creates networking, DNS, 
 | VNet, **agent subnet** (delegated to `Microsoft.App/environments`), **private endpoint subnet**, NSGs, routes | The team's landing zone | `agent_subnet_id`, `private_endpoint_subnet_id` |
 | NSG and firewall rules that allow the Foundry private endpoint's three IPs | The landing zone, and Connectivity | You pick the first IP and pass it as `foundry_private_endpoint_ip` |
 | **Log Analytics workspace** | The landing zone (or a central one) | `log_analytics_workspace_id` |
-| Private DNS zones, and the policy that adds private endpoint DNS records | Connectivity (Sub-Connectivity-001) | Nothing by default. Optionally `private_dns_zone_ids` |
+| Private DNS zones, and the policy that adds private endpoint DNS records | Connectivity | Nothing by default. Optionally `private_dns_zone_ids` |
 | Hub firewall AI rule collection group | Connectivity | Nothing. It's a gate before stage 2 |
 | The team's **APIM** instance | The landing zone | `apim_principal_id` (its managed identity) |
-| AI gateway APIs, app registration, allowlists | The APIM pipeline (`Azure-Landing-Zone-IT/Foundry/ai-gateway/`) | Nothing. It uses this module's outputs |
+| AI gateway APIs, app registration, allowlists | The APIM pipeline | Nothing. It uses this module's outputs |
 | People's access (the team group's Foundry User, Account Owner) | PIM | Nothing |
 | Agents, prompts, evaluations | Each team's agent pipeline | Nothing. It uses the projects |
 
@@ -142,7 +142,7 @@ to exist already: it reuses the landing zone and never creates networking, DNS, 
    `Microsoft.KeyVault`.
 5. **The pipeline runs on the Managed DevOps Pool** (`useSelfHostedAgent: true`). After stage 1
    only agents inside the VNet can reach the stores' data planes.
-6. **Names chosen** following the Clarion naming convention, and the Foundry account name checked to be
+6. **Names chosen** following your naming convention, and the Foundry account name checked to be
    free globally. It's also the account's public subdomain.
 7. **Terraform 1.10.5 or later**, azurerm `>= 4.55, < 4.60` (4.55 is the first version with
    Foundry projects), azapi `~> 2.5`, time `~> 0.12`. The agent pool must be able to download
@@ -171,7 +171,7 @@ at this module.
 terraform {
   backend "azurerm" {}                          # the pipeline passes the state key
   required_providers {
-    azurerm = { source = "hashicorp/azurerm", version = ">= 4.55, < 4.57" } # e.g. the IT Dev landing zone's pin
+    azurerm = { source = "hashicorp/azurerm", version = ">= 4.55, < 4.57" } # e.g. your landing zone's pin
     azapi   = { source = "azure/azapi", version = "~> 2.5" }
     time    = { source = "hashicorp/time", version = "~> 0.12" }
   }
@@ -191,45 +191,45 @@ provider "azapi" {
 
 # main.tf: look up the landing zone by name, pass IDs to the module
 data "azurerm_subnet" "agent" {
-  name                 = "snet-aiagent-itdev-uksouth-001"
-  virtual_network_name = "vnet-itdev-uksouth-001"
-  resource_group_name  = "rg-networking-itdev-uksouth-001"
+  name                 = "snet-aiagent-dev-uksouth-001"
+  virtual_network_name = "vnet-dev-uksouth-001"
+  resource_group_name  = "rg-networking-dev-uksouth-001"
 }
 
 data "azurerm_subnet" "private_endpoints" {
-  name                 = "snet-infra-itdev-uksouth-001"
-  virtual_network_name = "vnet-itdev-uksouth-001"
-  resource_group_name  = "rg-networking-itdev-uksouth-001"
+  name                 = "snet-infra-dev-uksouth-001"
+  virtual_network_name = "vnet-dev-uksouth-001"
+  resource_group_name  = "rg-networking-dev-uksouth-001"
 }
 
 data "azurerm_log_analytics_workspace" "team" {
-  name                = "log-itdev-uksouth-001"
-  resource_group_name = "rg-shared-itdev-uksouth-001"
+  name                = "log-dev-uksouth-001"
+  resource_group_name = "rg-shared-dev-uksouth-001"
 }
 
 module "foundry" {
   source = "git::https://github.com/danilpremgi/tf-modules.git//foundry?ref=foundry-v2.0.2"
 
   workload    = "ai"
-  environment = "itdev"
+  environment = "dev"
   build_stage = 1
 
   names = {
-    resource_group  = "rg-ai-itdev-uksouth-001"
-    foundry_account = "aif-ai-itdev-uksouth-001"
-    cosmos          = "cosno-ai-itdev-uksouth-001"
-    storage         = "stchgaiitdevukso01"
-    search          = "srch-ai-itdev-uksouth-001"
-    key_vault       = "kv-ai-itdev-uks-001"
+    resource_group  = "rg-ai-dev-uksouth-001"
+    foundry_account = "aif-ai-dev-uksouth-001"
+    cosmos          = "cosno-ai-dev-uksouth-001"
+    storage         = "stcontosoaidevuks01"
+    search          = "srch-ai-dev-uksouth-001"
+    key_vault       = "kv-ai-dev-uks-001"
   }
-  tags = { "Environment" = "Development", "Primary Support" = "IT" }
+  tags = { "Environment" = "Development", "Owner" = "Platform" }
 
   agent_subnet_id             = data.azurerm_subnet.agent.id
   private_endpoint_subnet_id  = data.azurerm_subnet.private_endpoints.id
-  foundry_private_endpoint_ip = "10.111.12.250" # uses .250, .251 and .252
+  foundry_private_endpoint_ip = "10.0.2.250" # uses .250, .251 and .252
   log_analytics_workspace_id  = data.azurerm_log_analytics_workspace.team.id
 
-  apim_scope          = "itdev-ai"
+  apim_scope          = "dev-ai"
   gateway_environment = "nonprod"
 
   projects = {
@@ -252,10 +252,10 @@ Required inputs have no default. **Fixed** means it can't change after the resou
 | Input | Type | Default | What it does |
 |---|---|---|---|
 | `workload` | string | required | Workload code: `ai`, `aiint` or `aires`. Used in private endpoint, diagnostic and connection names |
-| `environment` | string | required | The `departmentEnvironment` part of names, e.g. `itdev`, `itprod`, `intdev` |
+| `environment` | string | required | The `departmentEnvironment` part of names, e.g. `dev`, `prod`, `salesdev` |
 | `location` | string | `uksouth` | Region for every resource. **Fixed** |
 | `location_short` | string | `ukso` | Short region code in private endpoint names |
-| `names` | object | required | Names that don't follow one pattern. `foundry_account` is always required (**fixed**, also the public subdomain, must be globally unique). `resource_group`, `cosmos`, `storage` (3-24 lower-case letters and digits), `search` and `key_vault` (max 24 characters) are needed only for resources the module creates. Leave out any you give in `existing`. Follow the Clarion naming convention |
+| `names` | object | required | Names that don't follow one pattern. `foundry_account` is always required (**fixed**, also the public subdomain, must be globally unique). `resource_group`, `cosmos`, `storage` (3-24 lower-case letters and digits), `search` and `key_vault` (max 24 characters) are needed only for resources the module creates. Leave out any you give in `existing`. Follow your naming convention |
 | `existing` | object | `{}` | Existing resources to use instead of creating them: `resource_group_name`, `key_vault_id`, `cosmos_db_id`, `storage_account_id`, `search_service_id`. Each one left null is created. See Section 9.11 |
 | `tags` | map(string) | required | Applied to every resource and the resource group |
 
@@ -274,7 +274,7 @@ Required inputs have no default. **Fixed** means it can't change after the resou
 | `private_endpoint_subnet_id` | string | required | Subnet ID for all five private endpoints |
 | `foundry_private_endpoint_ip` | string | required | First of **three consecutive** static IPs for the Foundry account's private endpoint (`10.0.0.250` uses `.250`, `.251` and `.252`). All three must be free in that subnet and allowed by the NSG and firewall rules |
 | `log_analytics_workspace_id` | string | required | Workspace resource ID for the diagnostic settings. Can be in another subscription (Section 9.8) |
-| `private_dns_zone_ids` | map(string) | `{}` | Leave empty when Azure Policy adds the private DNS records, which is the Clarion default. Otherwise give a map of zone name to zone ID for `privatelink.documents.azure.com`, `privatelink.blob.core.windows.net`, `privatelink.search.windows.net`, `privatelink.vaultcore.azure.net`, `privatelink.cognitiveservices.azure.com`, `privatelink.openai.azure.com` and `privatelink.services.ai.azure.com`. The zone groups are ignored after creation either way |
+| `private_dns_zone_ids` | map(string) | `{}` | Leave empty when Azure Policy adds the private DNS records. Otherwise give a map of zone name to zone ID for `privatelink.documents.azure.com`, `privatelink.blob.core.windows.net`, `privatelink.search.windows.net`, `privatelink.vaultcore.azure.net`, `privatelink.cognitiveservices.azure.com`, `privatelink.openai.azure.com` and `privatelink.services.ai.azure.com`. The zone groups are ignored after creation either way |
 | `apim_principal_id` | string | `null` | Object ID of the team's APIM managed identity. When set, APIM gets **Foundry User** on the account, and **Foundry Agent Consumer** on projects with `published_by_apim = true` |
 
 ### Data stores
@@ -291,7 +291,7 @@ public access and local or shared-key auth off, and Key Vault uses RBAC with pur
 
 | Input | Type | Default | What it does |
 |---|---|---|---|
-| `projects` | map(object) | `{}` | One entry per project, keyed by project name, e.g. `proj-repairs-triage-dev`. Created at stage 3 and later. Fields below |
+| `projects` | map(object) | `{}` | One entry per project, keyed by project name, e.g. `proj-support-triage-dev`. Created at stage 3 and later. Fields below |
 | `projects[*].display_name` | string | the key | Name shown in the Foundry portal |
 | `projects[*].description` | string | `""` | Free text, e.g. the use case and its owner |
 | `projects[*].published_by_apim` | bool | `false` | `true` when APIM fronts this project's agents. Gives APIM Foundry Agent Consumer on it. Needs `apim_principal_id` |
@@ -299,16 +299,16 @@ public access and local or shared-key auth off, and Key Vault uses RBAC with pur
 | `projects[*].application_insights` | string | `null` | **v1.1.0.** Key of an entry in `application_insights`. Creates the project's connection to that Application Insights, so its agent traces go there. A use case's Dev and Test projects normally share one |
 | `projects[*].role_assignments` | map(object) | `{}` | **v1.1.0.** Extra roles on this project only, keyed by a stable name. Fields: `principal_id` (object ID), `role` (`foundry_user` by default, `foundry_agent_consumer`, or a role definition GUID), `principal_type` (`ServicePrincipal` by default, `User` or `Group`), `description`. Use it for the use case's pipeline identity |
 | `application_insights` | map(object) | `{}` | **v1.1.0.** One Application Insights per use case, keyed by a short use case name. Fields: `name` (e.g. `appi-<usecase>-<env>-uks`), `retention_in_days` (90 by default). Workspace-based, in `log_analytics_workspace_id`. Created from stage 3 |
-| `apim_scope` | string | required | The APIM scope for this resource, e.g. `itdev-ai`. Used in the APIM connection's URL |
+| `apim_scope` | string | required | The APIM scope for this resource, e.g. `dev-ai`. Used in the APIM connection's URL |
 | `gateway_environment` | string | required | `nonprod` or `prod`. Used for the audience `api://ai-gateway-<env>` |
-| `ai_hostname` | string | `null` | The Clarion-owned AI hostname on APIM. Needed only when a project sets `apim_connection_models` |
+| `ai_hostname` | string | `null` | Your own AI hostname on APIM. Needed only when a project sets `apim_connection_models` |
 
 ### Models
 
 | Input | Type | Default | What it does |
 |---|---|---|---|
 | `model_deployments` | map(object) | `{}` | One entry per deployment, keyed by deployment name. Created at stage 4 only. Fields: `model` (e.g. `gpt-5.4-mini`), `version` (pinned), `sku_name` (`Standard` = Regional Standard, or `GlobalStandard`), `capacity` (thousands of tokens per minute). Every deployment gets `NoAutoUpgrade` and the guardrail policy |
-| `guardrail_policy_name` | string | `raip-clarion-baseline` | Name of the content filter policy the module creates and puts on every deployment |
+| `guardrail_policy_name` | string | `raip-baseline` | Name of the content filter policy the module creates and puts on every deployment |
 
 ---
 
@@ -330,7 +330,7 @@ name uses, so the Terraform address and the Azure name match. Resources that are
 | `azurerm_monitor_diagnostic_setting.diag[...]` | `diag-<key>-...` | `.this` |
 | `azurerm_cognitive_account.aif` | `aif-...` | `.foundry` |
 | `azurerm_cognitive_account_project.proj["<project>"]` | `proj-...` | `.this` |
-| `azurerm_cognitive_account_rai_policy.raip` | `raip-clarion-baseline` | `.guardrail` |
+| `azurerm_cognitive_account_rai_policy.raip` | `raip-baseline` | `.guardrail` |
 | `azurerm_cognitive_deployment.model["<deployment>"]` | the deployment name | `.this` |
 | `azurerm_application_insights.appi["<use case>"]` | `appi-...` | `.this` |
 
@@ -508,27 +508,27 @@ All of these are tfvars changes, made through a PR and a pipeline run at `build_
 Add its Dev and Test projects, its Application Insights, and its pipeline identity's role:
 ```hcl
 application_insights = {
-  repairs = { name = "appi-repairs-itdev-uks" }
+  support = { name = "appi-support-dev-uks" }
 }
 
 projects = {
   "proj-platformcheck-dev" = { description = "Build verification only" }
 
-  "proj-repairs-triage-dev" = {
-    description          = "Repairs triage"
-    application_insights = "repairs"
+  "proj-support-triage-dev" = {
+    description          = "Support triage"
+    application_insights = "support"
     role_assignments     = { pipeline = { principal_id = "<pipeline identity object ID>" } }
   }
-  "proj-repairs-triage-test" = {
-    description          = "Repairs triage"
-    application_insights = "repairs"
+  "proj-support-triage-test" = {
+    description          = "Support triage"
+    application_insights = "support"
     role_assignments     = { pipeline = { principal_id = "<pipeline identity object ID>" } }
   }
 }
 ```
 Then:
 1. Take `project_principal_ids` from the outputs and add them to the APIM identity and scope
-   tfvars (`Azure-Landing-Zone-IT/Foundry/ai-gateway/envs/<env>/`).
+   tfvars.
 2. Give the app its Application Insights connection string, from the sensitive
    `application_insights_connection_strings` output, if it sends its own traces.
 
@@ -566,8 +566,8 @@ move callers to it through APIM, then remove the old one.
 Once the team's APIM instance exists, pass its identity:
 ```hcl
 data "azurerm_api_management" "apim" {
-  name                = "apim-chg-itdev-ukso-001"
-  resource_group_name = "rg-apim-itdev-uksouth-001"
+  name                = "apim-contoso-dev-uks-001"
+  resource_group_name = "rg-apim-dev-uksouth-001"
 }
 
 module "foundry" {
@@ -586,8 +586,8 @@ The module always uses an existing workspace. It never creates one. Pass its ID 
 better, look it up so a wrong name fails at plan:
 ```hcl
 data "azurerm_log_analytics_workspace" "team" {
-  name                = "log-itdev-uksouth-001"
-  resource_group_name = "rg-shared-itdev-uksouth-001"
+  name                = "log-dev-uksouth-001"
+  resource_group_name = "rg-shared-dev-uksouth-001"
 }
 # log_analytics_workspace_id = data.azurerm_log_analytics_workspace.team.id
 ```
@@ -612,11 +612,11 @@ send to it.
 Same call, with Prod values:
 ```hcl
 workload       = "aiint"
-environment    = "itprod"
+environment    = "prod"
 zone_redundant = true
 search         = { sku = "standard", replica_count = 2 }
 gateway_environment = "prod"
-apim_scope          = "itprod-aiint"
+apim_scope          = "prod-aiint"
 ```
 Use its own root (or tfvars), state key, /24 agent subnet and private endpoint IP, and start at
 `build_stage = 1`.
@@ -639,15 +639,15 @@ in `existing`, and leave its name out of `names`. Mix and match: any field left 
 module "foundry" {
   # ...
   names = {
-    foundry_account = "aif-ai-intdev-uksouth-001"
-    cosmos          = "cosno-ai-intdev-uksouth-001" # created
-    storage         = "stchgaiintdevukso01"         # created
-    search          = "srch-ai-intdev-uksouth-001"  # created
+    foundry_account = "aif-ai-salesdev-uksouth-001"
+    cosmos          = "cosno-ai-salesdev-uksouth-001" # created
+    storage         = "stcontosoaisalesuks01"         # created
+    search          = "srch-ai-salesdev-uksouth-001"  # created
   }
 
   existing = {
-    resource_group_name = "rg-integrations-dev-uksouth-001"
-    key_vault_id        = "/subscriptions/<sub>/resourceGroups/rg-shared/providers/Microsoft.KeyVault/vaults/kv-int-dev-uks-001"
+    resource_group_name = "rg-sales-dev-uksouth-001"
+    key_vault_id        = "/subscriptions/<sub>/resourceGroups/rg-shared/providers/Microsoft.KeyVault/vaults/kv-sales-dev-uks-001"
     # cosmos_db_id       = "/subscriptions/<sub>/resourceGroups/<rg>/providers/Microsoft.DocumentDB/databaseAccounts/<name>"
     # storage_account_id = "/subscriptions/<sub>/resourceGroups/<rg>/providers/Microsoft.Storage/storageAccounts/<name>"
     # search_service_id  = "/subscriptions/<sub>/resourceGroups/<rg>/providers/Microsoft.Search/searchServices/<name>"
@@ -825,6 +825,7 @@ some of it:
 
 | Version | Date | Changes |
 |---|---|---|
+| **3.0.0** | 2026-12-04 | **Changed** the default `guardrail_policy_name` to `raip-baseline`. Made the names in the README and descriptions generic. **Breaking** if you use the default name: see the top of this README |
 | **2.0.2** | 2026-12-03 | **Fixed** the projects' Cosmos DB connection showing a change in every plan. Removed three "to confirm" items that the sandbox build proved |
 | **2.0.1** | 2026-12-03 | **Fixed** the Foundry private endpoint failing at stage 2: Azure needs a static IP for each of its three members, so it now uses `foundry_private_endpoint_ip` and the next two addresses. **Fixed** the Cosmos DB and Storage diagnostic settings showing a change in every plan. **Added** the output `foundry_private_endpoint_ips` |
 | **2.0.0** | 2026-12-02 | **Removed** `moved.tf`: callers on v1.0.0 or v1.1.0 must apply v1.2.0 once first. **Removed** `prevent_destroy` from the Foundry account and the data stores (commit `d6dfaa2`), so a change to a fixed setting or a name now destroys and recreates them, with their data. **Breaking** |

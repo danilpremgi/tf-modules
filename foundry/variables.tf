@@ -21,12 +21,12 @@ variable "workload" {
 
 variable "environment" {
   type        = string
-  description = "departmentEnvironment in names, e.g. itdev"
+  description = "departmentEnvironment in names, e.g. dev"
 }
 
 variable "names" {
   description = <<-EOT
-    Resource names that don't follow one pattern, from the Clarion naming convention.
+    Resource names that don't follow one pattern, from your naming convention.
     foundry_account is always needed. The others only for resources the module creates: leave out
     any that are in var.existing.
   EOT
@@ -268,13 +268,13 @@ variable "application_insights" {
 }
 
 variable "ai_hostname" {
-  description = "Clarion-owned AI hostname on APIM. Needed only for APIM connections."
+  description = "Your own AI hostname on APIM. Needed only for APIM connections."
   type        = string
   default     = null
 }
 
 variable "apim_scope" {
-  description = "APIM scope for this Foundry resource, e.g. itdev-ai. Matches the APIM scope stack."
+  description = "APIM scope for this Foundry resource, e.g. dev-ai. Matches the APIM scope stack."
   type        = string
 }
 
@@ -288,7 +288,7 @@ variable "gateway_environment" {
 variable "guardrail_policy_name" {
   description = "Name of the content filter the module creates and puts on every model."
   type        = string
-  default     = "raip-clarion-baseline"
+  default     = "raip-baseline"
 }
 
 variable "model_deployments" {
