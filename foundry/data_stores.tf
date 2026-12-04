@@ -1,3 +1,5 @@
+# Stage 1: the resource group, agent data stores and Key Vault, plus private endpoints and logging.
+
 resource "azurerm_resource_group" "rg" {
   count = local.create.rg ? 1 : 0
 
@@ -6,6 +8,7 @@ resource "azurerm_resource_group" "rg" {
   tags     = var.tags
 }
 
+# Agent conversations
 resource "azurerm_cosmosdb_account" "cosno" {
   count = local.create.cosmos ? 1 : 0
 
@@ -42,6 +45,7 @@ resource "azurerm_cosmosdb_account" "cosno" {
   }
 }
 
+# Agent files
 resource "azurerm_storage_account" "st" {
   count = local.create.storage ? 1 : 0
 
@@ -70,6 +74,7 @@ resource "azurerm_storage_account" "st" {
   lifecycle {}
 }
 
+# Search indexes for agent files
 resource "azurerm_search_service" "srch" {
   count = local.create.search ? 1 : 0
 
@@ -84,6 +89,7 @@ resource "azurerm_search_service" "srch" {
   tags                          = var.tags
 }
 
+# Secrets for Foundry's connections
 resource "azurerm_key_vault" "kv" {
   count = local.create.key_vault ? 1 : 0
 
@@ -106,6 +112,7 @@ resource "azurerm_key_vault" "kv" {
   lifecycle {}
 }
 
+# The pipeline needs these two roles to set up the capability hosts.
 resource "azurerm_role_assignment" "deployer_cosmos_operator" {
   scope              = local.cosmos.id
   role_definition_id = local.role_def.cosmos_db_operator
@@ -119,6 +126,7 @@ resource "azurerm_role_assignment" "deployer_blob_contributor" {
 }
 
 locals {
+  # One for each store the module creates, and one for Foundry from stage 2.
   private_endpoints = merge(
     { for k, v in {
       cosno = { create = local.create.cosmos, resource_id = local.cosmos.id, subresource = "Sql", zones = ["privatelink.documents.azure.com"] }
@@ -184,6 +192,7 @@ resource "azurerm_private_endpoint" "pep" {
 }
 
 locals {
+  # What sends its logs and metrics to Log Analytics.
   diagnostics = merge(
     { for k, v in {
       cosno = { create = local.create.cosmos, id = local.cosmos.id }

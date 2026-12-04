@@ -1,6 +1,9 @@
+# Stages 3 and 4: the projects and what each one can access.
+
 locals {
   projects = local.stage_projects ? var.projects : {}
 
+  # Roles for each project's identity.
   project_roles = merge([
     for p in keys(local.projects) : {
       "${p}|foundry_user"        = { project = p, scope = azurerm_cognitive_account.aif[0].id, role = "foundry_user" }
@@ -15,6 +18,7 @@ locals {
   project_internal_ids = {
     for p, d in data.azapi_resource.project : p => d.output.properties.internalId
   }
+  # The internal ID with dashes added, as used in the project's storage container names.
   workspace_ids = {
     for p, id in local.project_internal_ids : p => join("-", [
       substr(id, 0, 8), substr(id, 8, 4), substr(id, 12, 4), substr(id, 16, 4), substr(id, 20, 12),
@@ -39,6 +43,7 @@ resource "azurerm_cognitive_account_project" "proj" {
   depends_on = [azapi_resource.kv_connection]
 }
 
+# Wait for the new identity to exist before giving it roles.
 resource "time_sleep" "project_identity" {
   for_each = local.projects
 
@@ -58,6 +63,7 @@ resource "azurerm_role_assignment" "project" {
   depends_on = [time_sleep.project_identity]
 }
 
+# Wait for the roles to apply before turning on agents.
 resource "time_sleep" "project_roles" {
   for_each = local.projects
 
@@ -66,6 +72,7 @@ resource "time_sleep" "project_roles" {
 }
 
 locals {
+  # Stage 4 roles are for things the capability host creates in stage 3.
   post_cap_projects = local.stage_post_cap ? local.projects : {}
 }
 
@@ -82,6 +89,7 @@ resource "azurerm_cosmosdb_sql_role_assignment" "project_enterprise_memory" {
   depends_on = [azapi_resource.project_capability_host]
 }
 
+# The condition only limits blob tags. It doesn't keep projects' files apart.
 resource "azurerm_role_assignment" "project_agent_containers" {
   for_each = local.post_cap_projects
 
@@ -107,6 +115,7 @@ resource "azurerm_role_assignment" "project_agent_containers" {
   depends_on = [azapi_resource.project_capability_host]
 }
 
+# Lets APIM call the project's agents. Only if published_by_apim is true.
 resource "azurerm_role_assignment" "apim_agent_consumer" {
   for_each = var.apim_principal_id == null ? {} : { for p, v in local.projects : p => v if v.published_by_apim }
 

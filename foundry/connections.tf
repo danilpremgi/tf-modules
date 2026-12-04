@@ -1,7 +1,10 @@
+# Stages 2 and 3: connects Foundry to Key Vault and the data stores, then turns on agents.
+
 locals {
   connections_api = "2025-06-01"
   caphost_api     = "2025-04-01-preview"
 
+  # Try again when Foundry is busy with another change.
   foundry_retry = { error_message_regex = ["IfMatchPreconditionFailed", "RequestConflict", "CannotDeleteResource", "provisioning state is not terminal", "nested resources exist", "Another operation is (in progress|being performed)"] }
 }
 
@@ -33,6 +36,7 @@ resource "azapi_resource" "kv_connection" {
   depends_on = [time_sleep.foundry_kv_role, azurerm_private_endpoint.pep]
 }
 
+# Each project's connections to the three data stores, made one at a time to avoid conflicts.
 resource "azapi_resource" "connection_cosmos" {
   for_each = local.projects
 
@@ -93,6 +97,7 @@ resource "azapi_resource" "connection_search" {
   depends_on = [azapi_resource.connection_storage]
 }
 
+# Turns on agents for a project, using those three connections.
 # Can't be changed later. Recreating the project loses its agent data.
 resource "azapi_resource" "project_capability_host" {
   for_each = local.projects
@@ -116,6 +121,7 @@ resource "azapi_resource" "project_capability_host" {
   depends_on = [time_sleep.project_roles, azapi_resource.connection_search]
 }
 
+# Gets the project's internal ID, which projects.tf needs for a storage role.
 data "azapi_resource" "project" {
   for_each = local.projects
 
@@ -124,6 +130,7 @@ data "azapi_resource" "project" {
   response_export_values = ["properties.internalId"]
 }
 
+# Lets a project's agents call models through APIM.
 # UNTESTED: copy the properties from one made in the portal. It must use Entra ID, never a key.
 resource "azapi_resource" "apim_connection" {
   for_each = { for p, v in local.projects : p => v if length(v.apim_connection_models) > 0 }

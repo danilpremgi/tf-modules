@@ -1,3 +1,5 @@
+# Optional extras for each use case, from stage 3: Application Insights and extra roles.
+
 locals {
   application_insights = local.stage_projects ? var.application_insights : {}
 
@@ -9,6 +11,7 @@ locals {
     }
   ]...)
 
+  # role can be a name from locals.tf or a role ID.
   extra_role_definition = {
     for k, r in local.project_extra_roles :
     k => contains(keys(local.role_def), r.role) ? local.role_def[r.role] : "${local.sub_scope}/providers/Microsoft.Authorization/roleDefinitions/${r.role}"
@@ -27,6 +30,7 @@ resource "azurerm_application_insights" "appi" {
   tags                = var.tags
 }
 
+# UNTESTED: sends the project's agent traces to Application Insights.
 resource "azapi_resource" "app_insights_connection" {
   for_each = local.projects_with_app_insights
 
@@ -60,6 +64,7 @@ resource "azapi_resource" "app_insights_connection" {
   depends_on = [azapi_resource.project_capability_host]
 }
 
+# Extra roles on one project, e.g. for its pipeline.
 resource "azurerm_role_assignment" "project_extra" {
   for_each = local.project_extra_roles
 

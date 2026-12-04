@@ -1,3 +1,5 @@
+# Stage 4: the guardrail and the models.
+
 locals {
   # azurerm requires a severity on every filter, even those Azure gives none.
   rai_filters = concat(
@@ -15,6 +17,7 @@ locals {
   )
 }
 
+# The guardrail: a content filter used by every model.
 resource "azurerm_cognitive_account_rai_policy" "raip" {
   count = local.stage_post_cap ? 1 : 0
 

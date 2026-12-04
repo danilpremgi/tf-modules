@@ -284,8 +284,9 @@ variable "gateway_environment" {
 ## Models
 
 variable "guardrail_policy_name" {
-  type    = string
-  default = "raip-clarion-baseline"
+  description = "Name of the content filter the module creates and puts on every model."
+  type        = string
+  default     = "raip-clarion-baseline"
 }
 
 variable "model_deployments" {

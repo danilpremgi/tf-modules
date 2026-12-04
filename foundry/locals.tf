@@ -1,3 +1,5 @@
+# Values shared by the other files: what each build stage turns on, and role IDs.
+
 data "azurerm_client_config" "current" {}
 
 locals {
@@ -20,6 +22,7 @@ locals {
     key_vault_secrets_officer     = "b86a8fe4-44ce-4948-aee5-eccb2c155cd7"
   }
 
+  # Cosmos DB's built-in read and write role.
   cosmos_data_contributor = "00000000-0000-0000-0000-000000000002"
 
   role_def = { for k, v in local.roles : k => "${local.sub_scope}/providers/Microsoft.Authorization/roleDefinitions/${v}" }

@@ -1,3 +1,5 @@
+# Values for other code to use, such as the APIM and firewall setup.
+
 output "foundry_account_id" {
   value = try(azurerm_cognitive_account.aif[0].id, null)
 }

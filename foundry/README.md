@@ -4,7 +4,7 @@
 > (`this`, `ai`, `foundry`, `guardrail`) to the Azure abbreviations (`cosno`, `st`, `srch`, `kv`,
 > `aif`, `proj`, ...). **A caller still on v1.0.0 or v1.1.0 must upgrade through v1.2.0 first**
 > (tag `foundry-v1.2.0`) and apply once, or its resources are destroyed and recreated. Inputs and
-> outputs are the same as v1.2.0. See [Version history](#version-history).
+> outputs are the same as v1.2.0, plus one new output. See [Version history](#version-history).
 
 A Terraform module that builds **one Microsoft Foundry resource** with the Standard agent setup on
 private networking, in the same way for every team.
@@ -17,7 +17,7 @@ azurerm can't do yet**. No Azure Verified Module.
 | Foundry account, with the agent subnet injected (`azurerm_cognitive_account`) | The account's Key Vault connection |
 | Projects (`azurerm_cognitive_account_project`) | Each project's connections to Cosmos DB, Storage and Search |
 | Guardrail policy (`azurerm_cognitive_account_rai_policy`) | Each project's capability host |
-| Model deployments (`azurerm_cognitive_deployment`) | The APIM connection |
+| Model deployments (`azurerm_cognitive_deployment`) | The APIM and Application Insights connections |
 | Data stores, private endpoints, diagnostics, every role assignment | Reading a project's `internalId`, and checking existing stores |
 
 It works with **azurerm 4.55.0 up to (not including) 4.60**, so it fits every Clarion pin that
@@ -25,12 +25,10 @@ allows 4.55 or later: the IT Dev landing zone (`< 4.57`), IT Prod (`< 4.58`) and
 Terraform (`< 4.60`). 4.55.0 is the first version with Foundry projects. azapi is `~> 2.5`. Its tests pass on
 azurerm 4.55.0 and 4.56.0 with azapi 2.5.0, and on azurerm 4.59.0 with the latest azapi 2.x.
 
-As azurerm gains support (connections from 4.81.0, capability hosts not yet), each azapi resource
-can move to azurerm once the pin allows it (Section 15).
+Newer azurerm versions can replace some of the azapi resources ([Section 15](#15-moving-more-to-azurerm)).
 
-It's the same design as the earlier all-azapi version, archived at `E:\Desktop\Foundry\archive\foundry-platform-azapi-only`: the
-same inputs, outputs, build stages, roles and bring-your-own option. [Section 15](#15-how-the-two-versions-differ)
-compares them.
+The `tests/` and `examples/` folders this README mentions are in
+`E:\Desktop\Foundry\modules\foundry-platform\v2.0.2`, not in the `tf-modules` repo.
 
 - [1. What it's for](#1-what-its-for)
 - [2. What it builds](#2-what-it-builds)
@@ -44,9 +42,9 @@ compares them.
 - [10. Outputs and where they go](#10-outputs-and-where-they-go)
 - [11. Settings you can't change later](#11-settings-you-cant-change-later)
 - [12. Troubleshooting](#12-troubleshooting)
-- [13. Versioning and moving the module](#13-versioning-and-moving-the-module)
+- [13. Versions and releases](#13-versions-and-releases)
 - [14. Still to confirm](#14-still-to-confirm)
-- [15. How the two versions differ](#15-how-the-two-versions-differ)
+- [15. Moving more to azurerm](#15-moving-more-to-azurerm)
 
 ---
 
@@ -80,6 +78,7 @@ rg-<workload>-<env>-uksouth-001                 (names.resource_group)
 ├── Key Vault (RBAC, purge protection)        connection secrets─┘
 ├── private endpoints  pep-<cosno|st|srch|kv|aif>-<workload>-<env>-ukso-001
 ├── diagnostic settings → your Log Analytics workspace
+├── Application Insights, one per use case (optional)                 (stage 3)
 └── Foundry account (AIServices)                                      (stage 2)
     ├── agent subnet injected, local auth off, public access off
     ├── Key Vault connection (always the first connection)
@@ -108,7 +107,7 @@ to exist already: it reuses the landing zone and never creates networking, DNS, 
 |---|---|---|
 | Provider and backend config, subscription | The calling root | The module deploys into the caller's `azurerm` and `azapi` subscription. Point both at the same one |
 | VNet, **agent subnet** (delegated to `Microsoft.App/environments`), **private endpoint subnet**, NSGs, routes | The team's landing zone | `agent_subnet_id`, `private_endpoint_subnet_id` |
-| NSG and firewall rules that allow the Foundry private endpoint IP | The landing zone, and Connectivity | You pick the IP and pass it as `foundry_private_endpoint_ip` |
+| NSG and firewall rules that allow the Foundry private endpoint's three IPs | The landing zone, and Connectivity | You pick the first IP and pass it as `foundry_private_endpoint_ip` |
 | **Log Analytics workspace** | The landing zone (or a central one) | `log_analytics_workspace_id` |
 | Private DNS zones, and the policy that adds private endpoint DNS records | Connectivity (Sub-Connectivity-001) | Nothing by default. Optionally `private_dns_zone_ids` |
 | Hub firewall AI rule collection group | Connectivity | Nothing. It's a gate before stage 2 |
@@ -124,10 +123,11 @@ to exist already: it reuses the landing zone and never creates networking, DNS, 
 1. **The landing zone is in place:**
    - the agent subnet, **/26 in non-prod and /24 in Prod**, delegated to
      `Microsoft.App/environments`, and used by no other Foundry resource
-   - a private endpoint subnet with room for five endpoints
+   - a private endpoint subnet with room for five endpoints, which use eight IPs (Foundry three,
+     Cosmos DB two, the others one each)
    - NSG rules for the agent and APIM traffic
-2. **A free IP for the Foundry private endpoint** in the private endpoint subnet. The NSGs and the
-   hub firewall rules name it.
+2. **Three free IPs in a row for the Foundry private endpoint** in the private endpoint subnet, e.g.
+   `.250` to `.252`. The NSGs and the hub firewall rules must allow all three.
 3. **The pipeline's service connection** can create resources and assign roles in the subscription
    (for example Contributor plus Role Based Access Control Administrator, or Owner). It also
    assigns itself Cosmos DB Operator and Storage Blob Data Contributor on the new stores, which
@@ -148,15 +148,15 @@ to exist already: it reuses the landing zone and never creates networking, DNS, 
 ## 5. Quick start
 
 A calling root has four parts: backend and providers, lookups of the landing zone's resources,
-the module call, and outputs. `Azure-Landing-Zone-IT/Foundry/terraform-module/` is a working caller:
-copy it, set the azurerm version to your pin, and point `source` at this module.
+the module call, and outputs. The quickest start is to copy one of the examples and point `source`
+at this module.
 
-> **No landing zone yet?** [`examples/new-subscription/`](examples/new-subscription/README.md)
+> **No landing zone yet?** `examples/new-subscription/`
 > deploys into an empty subscription. It creates the VNet, the delegated agent subnet, the private
 > endpoint subnet, NSGs, the 7 private DNS zones and a Log Analytics workspace, then calls this
 > module. Use it for a sandbox or proof of concept.
 >
-> **In a landing zone?** [`examples/existing-landing-zone/`](examples/existing-landing-zone/README.md)
+> **In a landing zone?** `examples/existing-landing-zone/`
 > looks up the landing zone's VNet, subnets, Log Analytics and APIM, uses a remote backend, and
 > shows how to use an existing resource group, Key Vault or data stores. Its README also lists
 > which resources the design shares and which are dedicated to each Foundry resource or project.
@@ -203,7 +203,7 @@ data "azurerm_log_analytics_workspace" "team" {
 }
 
 module "foundry" {
-  source = "../modules/foundry-platform/v2.0.2"     # or the git source once moved (Section 13)
+  source = "git::https://github.com/danilpremgi/tf-modules.git//foundry?ref=foundry-v2.0.2"
 
   workload    = "ai"
   environment = "itdev"
@@ -221,7 +221,7 @@ module "foundry" {
 
   agent_subnet_id             = data.azurerm_subnet.agent.id
   private_endpoint_subnet_id  = data.azurerm_subnet.private_endpoints.id
-  foundry_private_endpoint_ip = "10.111.12.250"
+  foundry_private_endpoint_ip = "10.111.12.250" # uses .250, .251 and .252
   log_analytics_workspace_id  = data.azurerm_log_analytics_workspace.team.id
 
   apim_scope          = "itdev-ai"
@@ -302,7 +302,7 @@ public access and local or shared-key auth off, and Key Vault uses RBAC with pur
 
 | Input | Type | Default | What it does |
 |---|---|---|---|
-| `model_deployments` | map(object) | `{}` | One entry per deployment, keyed by deployment name. Created at stage 4 only. Fields: `model` (e.g. `gpt-4.1-mini`), `version` (pinned), `sku_name` (`Standard` = Regional Standard, or `GlobalStandard`), `capacity` (thousands of tokens per minute). Every deployment gets `NoAutoUpgrade` and the guardrail policy |
+| `model_deployments` | map(object) | `{}` | One entry per deployment, keyed by deployment name. Created at stage 4 only. Fields: `model` (e.g. `gpt-5.4-mini`), `version` (pinned), `sku_name` (`Standard` = Regional Standard, or `GlobalStandard`), `capacity` (thousands of tokens per minute). Every deployment gets `NoAutoUpgrade` and the guardrail policy |
 | `guardrail_policy_name` | string | `raip-clarion-baseline` | Name of the content filter policy the module creates and puts on every deployment |
 
 ---
@@ -358,7 +358,7 @@ the subscription and the state. It also lists what is azurerm and what is azapi,
   module creates it (its `existing` field is null) or uses an existing one.
 - Data sources that read each existing resource at **plan** time, so a wrong ID fails the plan,
   with postconditions that check it suits Foundry (Section 9.11). The stores are read with azapi,
-  because azurerm's data sources don't expose public access, shared key or local auth settings.
+  because azurerm's data sources don't expose every setting these checks need.
 - `local.rg`, `local.cosmos`, `local.storage`, `local.search`, `local.key_vault`: one shape
   (ID, name, endpoint) for created and existing resources alike. The rest of the module only uses
   these, so it doesn't care which.
@@ -388,7 +388,8 @@ setting are then skipped too.
 There's no account capability host: with the agent subnet injected, Agent Service creates it.
 
 ### `connections.tf`: azapi, for what azurerm can't do
-The only azapi resources in the module. Their parents are the azurerm account and projects.
+All the module's azapi resources except the Application Insights connection (`use_cases.tf`). Their
+parents are the azurerm account and projects.
 Each one is tracked on its own, so a plan shows drift, and each retries on Foundry's conflict
 errors ("Another operation is in progress", `RequestConflict`, a 412 during a delete).
 
@@ -398,12 +399,14 @@ errors ("Another operation is in progress", `RequestConflict`, a 412 during a de
 | `azapi_resource.connection_cosmos`, `connection_storage`, `connection_search` (per project) | Entra ID connections to the three agent stores, one at a time to avoid conflicts. Named `cosmos-`, `storage-` and `search-<workload>-<env>` | 3 |
 | `azapi_resource.project_capability_host` (per project) | `caphost-<project>`. Binds the project's agents to the three connections. **Fixed per project** | 3 |
 | `data.azapi_resource.project` (per project) | Reads the project's `internalId`, which `azurerm_cognitive_account_project` doesn't expose. It becomes the workspace ID in the stage 4 storage role | 3+ |
-| `azapi_resource.apim_connection` | The `apim-agent-models` connection. **Illustrative until confirmed** (Section 14) | 3+ |
+| `azapi_resource.apim_connection` | The `apim-agent-models` connection. **Untested** (Section 14) | 3+ |
 
 API versions: `2025-06-01` for connections and the project read, and `2025-04-01-preview` for
 capability hosts. Schema
 validation is off only where azapi's embedded schema doesn't know a property yet: the Key Vault
-connection's `authType` and the capability host's `capabilityHostKind`.
+connection's `authType`, the capability host's `capabilityHostKind` and the Application Insights
+connection.
+
 ### `projects.tf`: stages 3 and 4
 For each entry in `projects`, in this order:
 
@@ -422,8 +425,9 @@ At stage 4, once the capability host has created the database and containers:
 6. `azurerm_cosmosdb_sql_role_assignment.project_enterprise_memory`: Cosmos DB Built-in Data
    Contributor on the `enterprise_memory` database.
 7. `azurerm_role_assignment.project_agent_containers`: Storage Blob Data Owner on the storage
-   account, limited by an ABAC condition to containers named `<project workspace id>*-azureml-agent`.
-   The workspace ID comes from the project's `internalId`, read with azapi.
+   account. Its condition only limits **blob tag** actions to the project's own containers, named
+   `<project workspace id>*-azureml-agent`. It doesn't stop a project's identity reading or changing
+   other projects' files. The workspace ID comes from the project's `internalId`, read with azapi.
 
 APIM:
 
@@ -433,27 +437,28 @@ APIM:
 ### `models.tf`: stage 4
 | Resource | Notes |
 |---|---|
-| `azurerm_cognitive_account_rai_policy.raip` | Content filter policy on base `Microsoft.DefaultV2`, mode `Default`. Hate, sexual, violence and self-harm filters on prompts and completions at Medium, blocking. Jailbreak and indirect attack on prompts. Protected material (text and code) on completions. azurerm requires a severity on **every** filter, so the four that have none in Azure also get `Medium` (to confirm, Section 14). The values are proposed, for Security to confirm |
+| `azurerm_cognitive_account_rai_policy.raip` | Content filter policy on base `Microsoft.DefaultV2`, mode `Default`. Hate, sexual, violence and self-harm filters on prompts and completions at Medium, blocking. Jailbreak and indirect attack on prompts. Protected material (text and code) on completions. azurerm requires a severity on **every** filter, so the four that have none in Azure also get `Medium`. The values are proposed, for Security to confirm |
 | `azurerm_cognitive_deployment.model` | One per `model_deployments` entry. OpenAI format, pinned version, `NoAutoUpgrade`, the guardrail policy |
 
 ### `use_cases.tf`: per use case (v1.1.0)
 | Resource | Notes |
 |---|---|
 | `azurerm_application_insights.appi` | One per `application_insights` entry. Workspace-based in the shared Log Analytics workspace, `application_type = "other"` |
-| `azapi_resource.app_insights_connection` | One per project with `application_insights` set: `appi-<key>`, category `AppInsights`. The connection string is sent with `sensitive_body`, so it never appears in a plan. Created after the capability host. **To confirm** on the first build |
+| `azapi_resource.app_insights_connection` | One per project with `application_insights` set: `appi-<key>`, category `AppInsights`. The connection string is sent with `sensitive_body`, so it never appears in a plan. Created after the capability host. **Untested** (Section 14) |
 | `azurerm_role_assignment.project_extra` | One per `projects[*].role_assignments` entry, scoped to that project only |
 
 ### `outputs.tf`
 See Section 10.
 
 ### `tests/existing.tftest.hcl`
-Nine tests with mocked azurerm, azapi and time providers, so they need no Azure access. Run
+Ten tests with mocked azurerm, azapi and time providers, so they need no Azure access. Run
 `terraform test` in the module folder:
 - everything created by default
 - everything existing (nothing created, no private endpoints or diagnostics, roles on the existing stores)
 - an existing Cosmos DB with public access rejected
 - an existing storage account with shared keys rejected
 - a missing name rejected
+- a Foundry IP without room for three addresses rejected
 - stage 4 with a project and a model, applied against the mocks: the azurerm account and project,
   the azapi Key Vault connection on the azurerm account, the azapi capability host on the azurerm
   project using its Cosmos DB connection, the workspace ID read with azapi and used in the ABAC
@@ -464,6 +469,7 @@ Nine tests with mocked azurerm, azapi and time providers, so they need no Azure 
   that project only
 
 ---
+
 ## 8. Building it: `build_stage`
 
 Terraform can't pause mid-apply for someone to run a check, so the build is split into four
@@ -472,7 +478,7 @@ applies, with a check between each. Raise `build_stage` by one per pipeline run.
 | Stage | Creates | Check before going on |
 |---|---|---|
 | **1** | Resource group, Cosmos DB, Storage, Search, Key Vault, their private endpoints and diagnostics, and the pipeline identity's data roles | From the Managed DevOps Pool and a VM in the spoke, every private endpoint name resolves to its private IP. **Also, before stage 2:** the hub firewall AI rules are in place |
-| **2** | Foundry account with the agent subnet injected, its private endpoint on the fixed IP and diagnostics, the Key Vault role and connection, and APIM's Foundry User role (if set) | The plan shows **no replacement** of the account. Key Vault is listed under Connected resources. The Foundry endpoint resolves privately |
+| **2** | Foundry account with the agent subnet injected, its private endpoint on the fixed IP and diagnostics, the Key Vault role and connection, and APIM's Foundry User role (if set) | The plan shows **no replacement** of the account. Key Vault is listed under Connected resources. The Foundry endpoint resolves privately. **Wait about 30 minutes** for the Key Vault role to apply |
 | **3** | Projects, their roles, store connections and capability hosts | A GET on each project's capability host shows the three stores. The first run of this stage is the first time the agent subnet has to resolve and reach the stores' private endpoints: if it fails, check DNS from the agent subnet before retrying |
 | **4** | The Cosmos DB and container data roles, the guardrail policy and the model deployments | Roles show on the database and storage account, and a test agent can create a thread |
 
@@ -537,16 +543,18 @@ files, vector stores). Take any exports first, and remove its IDs from the APIM 
 ### 9.4 Add a model deployment
 ```hcl
 model_deployments = {
-  "gpt-4.1-mini" = { model = "gpt-4.1-mini", version = "2025-04-14", capacity = 50 }
+  "gpt-5.4-mini" = { model = "gpt-5.4-mini", version = "2026-03-17", sku_name = "GlobalStandard", capacity = 50 }
 }
 ```
+- `GlobalStandard` can process prompts outside the UK. Use `Standard` to keep them in the region,
+  if there's quota.
 - Add **one deployment per pipeline run**. Foundry rejects deployments made at
   the same time.
 - Check regional quota first.
 - Add the deployment to the APIM scope's allowlists.
 
 ### 9.5 Change a model version
-Don't edit `version` in place. Add a new deployment side by side (e.g. `gpt-4.1-mini-2026-01`),
+Don't edit `version` in place. Add a new deployment side by side (e.g. `gpt-5.4-mini-v2`),
 move callers to it through APIM, then remove the old one.
 
 ### 9.6 Connect APIM
@@ -566,7 +574,7 @@ Then set `published_by_apim = true` on projects whose agents APIM fronts.
 
 ### 9.7 Give a project its APIM models connection
 Only after the connection's properties are confirmed (Section 14). Then set `ai_hostname`, and
-on the project set `apim_connection_models = ["gpt-4.1-mini"]`.
+on the project set `apim_connection_models = ["gpt-5.4-mini"]`.
 
 ### 9.8 Use an existing Log Analytics workspace
 The module always uses an existing workspace. It never creates one. Pass its ID as a string, or
@@ -609,10 +617,10 @@ Use its own root (or tfvars), state key, /24 agent subnet and private endpoint I
 `build_stage = 1`.
 
 ### 9.10 Use it for another team
-1. In the team's landing zone: the agent subnet, NSG rules, a private endpoint IP and APIM
+1. In the team's landing zone: the agent subnet, NSG rules, three private endpoint IPs and APIM
    (Section 4).
-2. Copy `Azure-Landing-Zone-IT/Foundry/terraform-module/` into the team's repo. Change the lookups to its landing zone
-   and `source` to the tagged module.
+2. Copy `examples/existing-landing-zone/` into the team's repo and point `source` at the tagged
+   module.
 3. Write its tfvars: names, tags, IPs, scope.
 4. Add a pipeline stage with its own service connection and state key, on the Managed DevOps Pool.
 5. Build stages 1 to 4 with their checks.
@@ -663,6 +671,7 @@ existing resource doesn't meet these:
 | Storage | Public network access **disabled**, shared key access **disabled** |
 | AI Search | Public network access **disabled**, API keys **disabled** |
 | Key Vault | Public network access **disabled**, **Azure RBAC** permission model, **purge protection** on |
+
 Also make sure of these, which the module can't check:
 - **Same subscription and region** as the Foundry resource.
 - **Its private endpoint resolves** from the agent subnet. Run the stage 1 DNS check against it.
@@ -675,6 +684,7 @@ Also make sure of these, which the module can't check:
 broad:
 - Each project identity gets **Cosmos DB Operator** on the whole account, and **Search Index Data
   Contributor** and **Search Service Contributor** on the whole Search service.
+- Each project identity can also read and change files across the whole storage account (Section 7).
 - The Foundry account gets **Key Vault Secrets Officer** on the whole Key Vault, so it can read
   every secret in it.
 
@@ -695,7 +705,7 @@ stage 1.
 | `foundry_account_name` | Account name | APIM backend config |
 | `foundry_endpoint` | Account endpoint URL | APIM models API backend |
 | `foundry_principal_id` | Account's managed identity | Granting it access to other resources |
-| `private_endpoint_ips` | Map of `cosno`, `st`, `srch`, `kv`, `aif` to private IP | Hub firewall rules and NSGs. Check `aif` matches `foundry_private_endpoint_ip` |
+| `private_endpoint_ips` | Map of `cosno`, `st`, `srch`, `kv`, `aif` to private IP | Hub firewall rules and NSGs. `aif` shows only one of its three IPs: use `foundry_private_endpoint_ips` for rules |
 | `foundry_private_endpoint_ips` | The Foundry private endpoint's three static IPs | Hub firewall rules and NSGs |
 | `project_principal_ids` | Map of project to identity object ID | APIM identity tfvars (`Models.Invoke`) and scope allowlists |
 | `project_ids` | Map of project to resource ID | Agent pipelines, role assignments |
@@ -736,40 +746,38 @@ once, before stage 1.
 | Stage 1: a private endpoint name resolves to a public IP | The DNS policy hasn't added the record yet, or the zone isn't linked to the hub | Wait for the policy, or check the zone links in Sub-Connectivity-001 |
 | Stage 2: the account fails with network or agent provisioning errors | Hub firewall AI rules missing, or the agent subnet isn't delegated | Check the firewall rule collection group and the delegation, then re-run |
 | Stage 2: the private endpoint fails on its IP | One of its three IPs is taken or outside the subnet | Check `foundry_private_endpoint_ip` and the next two addresses are free |
-| Stage 2: `kv_connection` fails | The Key Vault role hasn't applied yet, or `authType` is wrong | Re-run after the role applies (up to 30 minutes). Confirm `authType` (Section 14) |
+| Stage 2: `kv_connection` fails | The Key Vault role hasn't applied yet | Re-run after the role applies (up to 30 minutes) |
 | Stage 3: the capability host fails with authorisation errors | Roles not yet applied | Raise `role_propagation_wait` and re-run |
 | Stage 3: the capability host fails with DNS or connectivity errors | The agent subnet can't resolve or reach the stores' private endpoints | Check name resolution from the agent subnet to each store's private endpoint, fix DNS, then retry |
 | Any stage: `RequestConflict` or "Another operation is in progress" | Two operations ran on the account at once | The azapi resources retry. If an azurerm resource (account, project, deployment) hits it, re-run the pipeline |
 | azapi reports an unknown property | azapi's embedded schema is behind the Azure API | Validation is already off where needed. For a new property, set `schema_validation_enabled = false` on that resource, or upgrade azapi within `~> 2.5` |
 | A plan wants to replace the Foundry account | A fixed setting changed (Section 11) | **Don't apply.** Revert the change |
-| A model deployment fails | Quota, or another deployment running | Check quota. Add one deployment per run |
+| A model deployment fails | No quota, a retired or deprecated model, or another deployment running | Check quota and that the model can still be deployed. Add one deployment per run |
 
 ---
 
-## 13. Versioning and moving the module
+## 13. Versions and releases
 
-Today the module is a folder of its own at `E:\Desktop\Foundry\modules\foundry-platform\v1.1.0`.
-No caller uses it yet: copy `Azure-Landing-Zone-IT/Foundry/terraform-module/`, set its azurerm
-version to your pin and point `source` at it. A local path works for local plans only: a pipeline checks
-out its own repo and won't find the module. Before other teams use it:
+The module lives in `github.com/danilpremgi/tf-modules`, in the `foundry` folder. Each release has a
+tag, and callers should pin one, so a module change can't reach them until they choose it:
 
-1. **Test it.** `terraform test` in the module folder runs the mocked tests
-   (`tests/existing.tftest.hcl`). Run them on the azurerm and azapi versions you're pinned to.
-2. **Prove it in IT Dev.** Run all four stages and the platform checks from a caller.
-3. **Move it** to its own repo in `Azure-Terraform-Modules`, e.g. `foundry_platform`, as with
-   the landing zone's `resource_group` and `networking_spoke` modules.
-4. **Tag it** `v1.0.0`. Callers pin a tag:
-   ```hcl
-   source = "git::https://clarionhg.visualstudio.com/Azure-Terraform-Modules/_git/foundry_platform?ref=v1.0.0"
-   ```
-5. **Version changes:**
-   - **Patch:** fixes with no plan change for existing callers.
-   - **Minor:** new optional inputs.
-   - **Major:** anything that changes or replaces existing resources, renames a resource address,
-     or adds a required input.
-   For a major change, add `moved` blocks so callers' state follows.
-6. **Upgrading a caller:** change the tag, run a plan, and check that it shows no replacement
-   before applying.
+```hcl
+source = "git::https://github.com/danilpremgi/tf-modules.git//foundry?ref=foundry-v2.0.2"
+```
+
+**To release a new version:**
+1. Run `terraform test`, on the azurerm and azapi versions callers are pinned to.
+2. Update `VERSION`, the top of this README and the version history.
+3. Merge to `main`, then tag it `foundry-v<version>`.
+
+**Which number to raise:**
+- **Patch:** fixes with no plan change for existing callers.
+- **Minor:** new optional inputs.
+- **Major:** anything that changes or replaces existing resources, renames a resource address, or
+  adds a required input. Add `moved` blocks for renames, so callers' state follows.
+
+**To upgrade a caller:** change the tag, run a plan, and check that it shows no replacement before
+applying.
 
 ---
 
@@ -784,36 +792,27 @@ Check each on the first build, at the stage shown.
 | The Application Insights connection's category (`AppInsights`), `authType` (`ApiKey`) and credential shape. Create one in the portal, read it back with `az rest` and compare | `use_cases.tf` | Stage 3 |
 | Serverless Cosmos DB zone redundancy in UK South, before any Prod use | `variables.tf` | Before Prod |
 | Guardrail filter values | `models.tf` | Security |
-| ABAC-limited Blob Data Owner on the storage account, instead of one role per container, gives agents the access they need | `projects.tf` | Stage 4 |
+| Blob Data Owner on the storage account, instead of one role per container, is acceptable. It doesn't keep projects' files apart (Section 7) | `projects.tf` | Before Prod |
 
 ---
 
-## 15. How the two versions differ
+## 15. Moving more to azurerm
 
-Both have the same inputs, outputs, build stages, roles and bring-your-own option. A caller can
-switch between them by changing `source` and its providers. But their resource
-addresses differ, so **pick one before stage 1**: switching after an apply needs `moved` and
-`import` work.
+The module keeps azapi only where azurerm below 4.60 has no resource. Newer versions could replace
+some of it:
 
-| | `archive\foundry-platform-azapi-only` (all azapi) | **`modules\foundry-platform` (this one)** |
+| azapi resource | azurerm 4.81.0 (last v4) | azurerm v5 (checked on 5.16.0) |
 |---|---|---|
-| Providers | azurerm `>= 4.40, < 4.60`, azapi, time | azurerm `>= 4.55, < 4.60`, azapi, time |
-| Account, projects, guardrail, models | azapi | **azurerm** |
-| Connections and capability hosts | azapi | **azapi** |
-| Retries on Foundry conflicts | All Foundry resources | **Connections and capability hosts** (azurerm handles its own) |
-| Project workspace ID | Read from the project | **Read with azapi** |
-| Existing-resource checks | All, at plan time | **All, at plan time** |
-| Guardrail filters without a severity | No severity sent | `Medium` sent (azurerm requires one, to confirm) |
-| Tests | 4 | **6**, passed on azurerm 4.55.0 / 4.56.0 with azapi 2.5.0, and 4.59.0 |
+| Key Vault connection | Yes | Yes |
+| Cosmos DB, Storage, Search and APIM connections | No | Yes |
+| Application Insights connection | No | No |
+| Capability host | No | No |
+| Reading the project's `internalId` | No | No |
 
-**Moving more to azurerm later.** When the pin can be raised, check the provider changelog and
-replace each azapi resource as azurerm gains it, with a `moved` block or an `import` so nothing is
-recreated:
-- **4.81.0 and later:** Foundry connection resources (`azurerm_cognitive_account_connection_*`),
-  so the Key Vault, store and APIM connections can move. Check whether they cover project-level
-  connections too.
-- **Capability hosts:** no azurerm resource yet. They stay in azapi until there is one.
-- **The project `internalId`:** stays an azapi read until `azurerm_cognitive_account_project` exposes it.
+- The tests pass on 4.81.0. v5 is untested, and removes Cosmos DB's `local_authentication_disabled`,
+  which `data_stores.tf` uses.
+- On a live environment, **import** each connection into its new resource. Don't let Terraform
+  recreate it, above all the Key Vault connection, which must be the account's first.
 
 ---
 

@@ -1,9 +1,12 @@
+# Bring your own: uses the resources in var.existing instead of creating new ones.
+
 data "azurerm_resource_group" "existing" {
   count = local.create.rg ? 0 : 1
 
   name = var.existing.resource_group_name
 }
 
+# Read each existing resource, and stop the plan if its security settings don't suit Foundry.
 data "azapi_resource" "existing_cosmos" {
   count = local.create.cosmos ? 0 : 1
 
@@ -85,6 +88,7 @@ data "azapi_resource" "existing_key_vault" {
 }
 
 locals {
+  # true = the module creates it. false = use the existing one.
   create = {
     rg        = var.existing.resource_group_name == null
     cosmos    = var.existing.cosmos_db_id == null
@@ -93,6 +97,7 @@ locals {
     key_vault = var.existing.key_vault_id == null
   }
 
+  # The same details either way, so the other files don't need to know which was used.
   rg = local.create.rg ? {
     id   = azurerm_resource_group.rg[0].id
     name = azurerm_resource_group.rg[0].name

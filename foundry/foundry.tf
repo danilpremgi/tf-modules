@@ -1,3 +1,5 @@
+# Stage 2: the Foundry account and its access to Key Vault.
+
 # Agent Service creates the account capability host itself.
 resource "azurerm_cognitive_account" "aif" {
   count = local.stage_account ? 1 : 0
@@ -19,6 +21,7 @@ resource "azurerm_cognitive_account" "aif" {
     bypass         = "AzureServices"
   }
 
+  # Agents run in this subnet. It can't be changed later.
   network_injection {
     scenario  = "agent"
     subnet_id = var.agent_subnet_id
@@ -31,6 +34,7 @@ resource "azurerm_cognitive_account" "aif" {
   lifecycle {}
 }
 
+# Lets Foundry keep its connections' secrets in Key Vault.
 resource "azurerm_role_assignment" "foundry_kv_secrets_officer" {
   count = local.stage_account ? 1 : 0
 
@@ -49,6 +53,7 @@ resource "time_sleep" "foundry_kv_role" {
   depends_on      = [azurerm_role_assignment.foundry_kv_secrets_officer]
 }
 
+# Lets APIM call Foundry. Only if apim_principal_id is set.
 resource "azurerm_role_assignment" "apim_foundry_user" {
   count = local.stage_account && var.apim_principal_id != null ? 1 : 0
 
