@@ -208,7 +208,7 @@ data "azurerm_log_analytics_workspace" "team" {
 }
 
 module "foundry" {
-  source = "git::https://github.com/danilpremgi/tf-modules.git//foundry?ref=foundry-v2.0.2"
+  source = "git::https://github.com/danilpremgi/tf-modules.git//foundry?ref=foundry-v3.0.0"
 
   workload    = "ai"
   environment = "dev"
@@ -767,7 +767,7 @@ The module lives in `github.com/danilpremgi/tf-modules`, in the `foundry` folder
 tag, and callers should pin one, so a module change can't reach them until they choose it:
 
 ```hcl
-source = "git::https://github.com/danilpremgi/tf-modules.git//foundry?ref=foundry-v2.0.2"
+source = "git::https://github.com/danilpremgi/tf-modules.git//foundry?ref=foundry-v3.0.0"
 ```
 
 **To release a new version:**

@@ -41,7 +41,7 @@ Copy `examples/existing-network`, which looks up your network and logging by nam
 
 ```hcl
 module "apim" {
-  source = "git::https://github.com/danilpremgi/tf-modules.git//apim?ref=main"
+  source = "git::https://github.com/danilpremgi/tf-modules.git//apim?ref=apim-v1.0.0"
 
   name                       = "apim-contoso-dev-uks-001"
   resource_group_name        = "rg-apim-dev-uksouth-001"
