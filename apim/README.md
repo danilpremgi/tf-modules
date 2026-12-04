@@ -1,7 +1,8 @@
 # apim v1.0.0
 
 Builds **one private Azure API Management (APIM) instance**, ready to sit in front of Microsoft Foundry
-as the AI gateway. **It hasn't been deployed yet**, only tested against fake providers.
+as the AI gateway. It's been deployed in a sandbox, where apps and Foundry agents
+called models through it.
 
 ## 1. What it builds
 

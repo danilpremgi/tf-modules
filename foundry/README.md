@@ -295,7 +295,7 @@ public access and local or shared-key auth off, and Key Vault uses RBAC with pur
 | `projects[*].display_name` | string | the key | Name shown in the Foundry portal |
 | `projects[*].description` | string | `""` | Free text, e.g. the use case and its owner |
 | `projects[*].published_by_apim` | bool | `false` | `true` when APIM fronts this project's agents. Gives APIM Foundry Agent Consumer on it. Needs `apim_principal_id` |
-| `projects[*].apim_connection_models` | list(string) | `[]` | Deployments the project's agents may call through APIM. Non-empty creates the `apim-agent-models` connection. **Leave empty until that connection's properties are confirmed** (Section 14) |
+| `projects[*].apim_connection_models` | list(string) | `[]` | Deployments the project's agents may call through APIM. Non-empty creates the `apim-agent-models` connection. **Leave empty for now: the connection doesn't work yet** (Section 14) |
 | `projects[*].application_insights` | string | `null` | **v1.1.0.** Key of an entry in `application_insights`. Creates the project's connection to that Application Insights, so its agent traces go there. A use case's Dev and Test projects normally share one |
 | `projects[*].role_assignments` | map(object) | `{}` | **v1.1.0.** Extra roles on this project only, keyed by a stable name. Fields: `principal_id` (object ID), `role` (`foundry_user` by default, `foundry_agent_consumer`, or a role definition GUID), `principal_type` (`ServicePrincipal` by default, `User` or `Group`), `description`. Use it for the use case's pipeline identity |
 | `application_insights` | map(object) | `{}` | **v1.1.0.** One Application Insights per use case, keyed by a short use case name. Fields: `name` (e.g. `appi-<usecase>-<env>-uks`), `retention_in_days` (90 by default). Workspace-based, in `log_analytics_workspace_id`. Created from stage 3 |
@@ -404,7 +404,7 @@ errors ("Another operation is in progress", `RequestConflict`, a 412 during a de
 | `azapi_resource.connection_cosmos`, `connection_storage`, `connection_search` (per project) | Entra ID connections to the three agent stores, one at a time to avoid conflicts. Named `cosmos-`, `storage-` and `search-<workload>-<env>` | 3 |
 | `azapi_resource.project_capability_host` (per project) | `caphost-<project>`. Binds the project's agents to the three connections. **Fixed per project** | 3 |
 | `data.azapi_resource.project` (per project) | Reads the project's `internalId`, which `azurerm_cognitive_account_project` doesn't expose. It becomes the workspace ID in the stage 4 storage role | 3+ |
-| `azapi_resource.apim_connection` | The `apim-agent-models` connection. **Untested** (Section 14) | 3+ |
+| `azapi_resource.apim_connection` | The `apim-agent-models` connection. **Needs a fix** (Section 14) | 3+ |
 
 API versions: `2025-06-01` for connections and the project read, and `2025-04-01-preview` for
 capability hosts. Schema
@@ -578,7 +578,7 @@ module "foundry" {
 Then set `published_by_apim = true` on projects whose agents APIM fronts.
 
 ### 9.7 Give a project its APIM models connection
-Only after the connection's properties are confirmed (Section 14). Then set `ai_hostname`, and
+Only after the connection is fixed (Section 14). Then set `ai_hostname`, and
 on the project set `apim_connection_models = ["gpt-5.4-mini"]`.
 
 ### 9.8 Use an existing Log Analytics workspace
@@ -793,7 +793,7 @@ Check each on the first build, at the stage shown.
 | Item | Where | When to check |
 |---|---|---|
 | The project's `internalId`, read with azapi, matches the prefix of the containers Agent Service creates | `connections.tf` | Stage 4 |
-| The `apim-agent-models` connection's category, `authType` and metadata. Create one in the portal, read it back and copy it. If it only offers a key, stop | `connections.tf` | Before setting `apim_connection_models` |
+| The `apim-agent-models` connection **needs a fix**. One made by hand worked, through a private APIM, with `authType` `ProjectManagedIdentity`, a top-level `audience` of `api://<app ID>`, `deploymentInPath` `"false"`, and each model listed with its `properties.model` name, version and format | `connections.tf` | Before setting `apim_connection_models` |
 | The Application Insights connection's category (`AppInsights`), `authType` (`ApiKey`) and credential shape. Create one in the portal, read it back with `az rest` and compare | `use_cases.tf` | Stage 3 |
 | Serverless Cosmos DB zone redundancy in UK South, before any Prod use | `variables.tf` | Before Prod |
 | Guardrail filter values | `models.tf` | Security |
