@@ -1,0 +1,25 @@
+# Copy to a tfvars file and fill in. These are example values.
+
+name                      = "apim-contoso-dev-uks-001"
+resource_group_name       = "rg-apim-dev-uksouth-001"
+application_insights_name = "appi-apim-dev-ukso-001"
+publisher_name            = "Contoso"
+publisher_email           = "<APIM owner's mailbox>"
+
+network = {
+  resource_group = "rg-networking-dev-uksouth-001"
+  vnet           = "vnet-dev-uksouth-001"
+  subnet         = "snet-apim-dev-uksouth-001"
+}
+
+log_analytics = {
+  name           = "log-dev-uksouth-001"
+  resource_group = "rg-shared-dev-uksouth-001"
+}
+
+create_private_dns = false # true for a sandbox
+
+tags = {
+  "Environment" = "Development"
+  "Deployment"  = "Terraform"
+}
