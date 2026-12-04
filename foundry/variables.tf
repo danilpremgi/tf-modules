@@ -1,3 +1,5 @@
+# The settings you can pass into the module.
+
 ## Placement
 
 variable "location" {

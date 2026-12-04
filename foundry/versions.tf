@@ -1,3 +1,5 @@
+# The Terraform and provider versions the module needs.
+
 # azapi is only for what azurerm below 4.60 can't do: Foundry connections and capability hosts.
 terraform {
   required_version = ">= 1.10.5"

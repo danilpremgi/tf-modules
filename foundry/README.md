@@ -10,7 +10,12 @@ A Terraform module that builds **one Microsoft Foundry resource** with the Stand
 private networking, in the same way for every team.
 
 It uses **azurerm wherever the pinned version supports Foundry natively, and azapi only for what
-azurerm can't do yet**. No Azure Verified Module.
+azurerm can't do yet**.
+
+**This isn't a copy of Microsoft's Azure Verified Module (AVM), but it borrows from it.** It's our own
+code. Each project's connections, capability host, waits and storage role follow
+[avm-ptn-aiml-ai-foundry](https://github.com/Azure/terraform-azurerm-avm-ptn-aiml-ai-foundry) (MIT
+licence). AVM updates don't reach this module automatically.
 
 | azurerm (native) | azapi (no azurerm resource below 4.60) |
 |---|---|
