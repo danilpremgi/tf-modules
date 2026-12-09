@@ -144,7 +144,8 @@ to exist already: it reuses the landing zone and never creates networking, DNS, 
    only agents inside the VNet can reach the stores' data planes.
 6. **Names chosen** following your naming convention, and the Foundry account name checked to be
    free globally. It's also the account's public subdomain.
-7. **Terraform 1.10.5 or later**, azurerm `>= 4.55, < 4.60` (4.55 is the first version with
+7. **Terraform 1.10.5 or later**, or **1.11 or later if any project sets `application_insights`**
+   (its connection uses a write-only argument, which 1.10 rejects at plan time), azurerm `>= 4.55, < 4.60` (4.55 is the first version with
    Foundry projects), azapi `~> 2.5`, time `~> 0.12`. The agent pool must be able to download
    the azapi provider (registry.terraform.io, or your provider mirror).
 
@@ -449,7 +450,7 @@ APIM:
 | Resource | Notes |
 |---|---|
 | `azurerm_application_insights.appi` | One per `application_insights` entry. Workspace-based in the shared Log Analytics workspace, `application_type = "other"` |
-| `azapi_resource.app_insights_connection` | One per project with `application_insights` set: `appi-<key>`, category `AppInsights`. The connection string is sent with `sensitive_body`, so it never appears in a plan. Created after the capability host. **Untested** (Section 14) |
+| `azapi_resource.app_insights_connection` | One per project with `application_insights` set: `appi-<key>`, category `AppInsights`. The connection string is sent with `sensitive_body`, so it never appears in a plan. Created after the capability host. Needs Terraform 1.11 or later. **Tested in a sandbox:** agent traces arrive in Application Insights, and they **include the prompts and answers** (`gen_ai.input.messages`, `gen_ai.output.messages`) |
 | `azurerm_role_assignment.project_extra` | One per `projects[*].role_assignments` entry, scoped to that project only |
 
 ### `outputs.tf`
@@ -794,7 +795,6 @@ Check each on the first build, at the stage shown.
 |---|---|---|
 | The project's `internalId`, read with azapi, matches the prefix of the containers Agent Service creates | `connections.tf` | Stage 4 |
 | The `apim-agent-models` connection **needs a fix**. One made by hand worked, through a private APIM, with `authType` `ProjectManagedIdentity`, a top-level `audience` of `api://<app ID>`, `deploymentInPath` `"false"`, and each model listed with its `properties.model` name, version and format | `connections.tf` | Before setting `apim_connection_models` |
-| The Application Insights connection's category (`AppInsights`), `authType` (`ApiKey`) and credential shape. Create one in the portal, read it back with `az rest` and compare | `use_cases.tf` | Stage 3 |
 | Serverless Cosmos DB zone redundancy in UK South, before any Prod use | `variables.tf` | Before Prod |
 | Guardrail filter values | `models.tf` | Security |
 | Blob Data Owner on the storage account, instead of one role per container, is acceptable. It doesn't keep projects' files apart (Section 7) | `projects.tf` | Before Prod |
