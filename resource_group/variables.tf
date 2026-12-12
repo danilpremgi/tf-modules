@@ -57,3 +57,11 @@ variable "enable_lock" {
   type        = bool
   default     = true
 }
+
+variable "regions" {
+  type = map(object({
+    index    = number
+    location = string
+    role     = string
+  }))
+}
