@@ -1,4 +1,4 @@
-# foundry-platform v3.0.0
+# foundry-platform v3.0.1
 
 > **Upgrading from v2.x:** the default guardrail policy name is now `raip-baseline`. To keep the policy you have,
 > set `guardrail_policy_name` to its current name first, or Terraform replaces it.
@@ -209,7 +209,7 @@ data "azurerm_log_analytics_workspace" "team" {
 }
 
 module "foundry" {
-  source = "git::https://github.com/danilpremgi/tf-modules.git//foundry?ref=foundry-v3.0.0"
+  source = "git::https://github.com/danilpremgi/tf-modules.git//foundry?ref=foundry-v3.0.1"
 
   workload    = "ai"
   environment = "dev"
@@ -768,7 +768,7 @@ The module lives in `github.com/danilpremgi/tf-modules`, in the `foundry` folder
 tag, and callers should pin one, so a module change can't reach them until they choose it:
 
 ```hcl
-source = "git::https://github.com/danilpremgi/tf-modules.git//foundry?ref=foundry-v3.0.0"
+source = "git::https://github.com/danilpremgi/tf-modules.git//foundry?ref=foundry-v3.0.1"
 ```
 
 **To release a new version:**
@@ -825,6 +825,7 @@ some of it:
 
 | Version | Date | Changes |
 |---|---|---|
+| **3.0.1** | 2026-12-21 | **Fixed** the storage account being refused by Azure Policy ("Storage accounts should restrict network access"): its firewall now denies by default, as Key Vault and Foundry already did. Public access was already off, so nothing loses access |
 | **3.0.0** | 2026-12-04 | **Changed** the default `guardrail_policy_name` to `raip-baseline`. Made the names in the README and descriptions generic. **Breaking** if you use the default name: see the top of this README |
 | **2.0.2** | 2026-12-03 | **Fixed** the projects' Cosmos DB connection showing a change in every plan. Removed three "to confirm" items that the sandbox build proved |
 | **2.0.1** | 2026-12-03 | **Fixed** the Foundry private endpoint failing at stage 2: Azure needs a static IP for each of its three members, so it now uses `foundry_private_endpoint_ip` and the next two addresses. **Fixed** the Cosmos DB and Storage diagnostic settings showing a change in every plan. **Added** the output `foundry_private_endpoint_ips` |

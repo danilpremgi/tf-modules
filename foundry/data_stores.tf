@@ -62,6 +62,12 @@ resource "azurerm_storage_account" "st" {
   is_hns_enabled                  = false
   tags                            = var.tags
 
+  # Azure Policy checks this even though public access is off
+  network_rules {
+    default_action = "Deny"
+    bypass         = ["AzureServices"]
+  }
+
   blob_properties {
     delete_retention_policy {
       days = 7
